@@ -111,7 +111,8 @@ The folders of a major version no installed version runs any more are removed: y
     A session Castro does not have is copied, one pi continued after an earlier import is brought up to date, and one continued in Castro stays as Castro has it.
 - From Claude Code: skills, MCP servers, slash commands as prompt templates, and your `~/.claude/CLAUDE.md`, for yourself and from a project's `.claude` folder and `.mcp.json`.
   - Skills linked from `~/.agents/skills` are left alone, since Castro loads that store itself, as are the skills Claude Code syncs from your claude.ai account.
-  - MCP servers that use SSE are left out, because pi does not support it.
+  - MCP servers are written as pi reads them: what Claude Code takes as it stands stays so, such as a `$` in a password, and `timeout` and the OAuth scopes are in pi's terms.
+    Those pi cannot run are left out, with the reason: over SSE or WebSockets, with one command for all headers, or with a variable outside `env` and `headers` or with a default.
   - A project's servers that are private to you in Claude Code go into `.castro/mcp.json`, which is inside the project, so they start unticked.
 - Subscription logins are not copied, because pi saves a new refresh token on every refresh and two copies would log each other out.
   Castro offers to move pi's login instead, which logs pi out, and otherwise says where to sign in; MCP servers' sign-ins are treated the same way.

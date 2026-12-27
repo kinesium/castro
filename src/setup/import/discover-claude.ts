@@ -2,7 +2,8 @@
 // .claude folder, .mcp.json, and your private servers for it): skills, MCP servers, slash commands and instructions.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { type JsonObject, readJsonObject } from "../json-file.ts";
+import { isJsonObject, type JsonObject, readJsonObject } from "../json-file.ts";
+import { serverFromClaude } from "./claude-mcp-server.ts";
 import { isDirectory, listVisible, resolvesInside, sameContent } from "./files.ts";
 import type { ImportPaths, ImportPlan, ImportScope } from "./model.ts";
 
@@ -142,21 +143,16 @@ function addMcpServers(
 	target: string,
 	privateToYou: boolean,
 ): void {
-	if (typeof servers !== "object" || servers === null) return;
+	if (!isJsonObject(servers)) return;
 	const existing = (readJsonObject(target)?.mcpServers ?? {}) as JsonObject;
-	for (const [name, config] of Object.entries(servers as JsonObject)) {
-		if (typeof config !== "object" || config === null) continue;
-		const server = config as JsonObject;
-		if (server.type === "sse") {
-			plan.leftOut.push({
-				source: "claude",
-				scope,
-				what: `MCP server ${name}`,
-				why: "it uses SSE, which pi does not support; many servers also offer streamable HTTP, often at /mcp",
-			});
+	for (const [name, claudes] of Object.entries(servers)) {
+		if (!isJsonObject(claudes)) continue;
+		const server = serverFromClaude(claudes);
+		if ("why" in server) {
+			plan.leftOut.push({ source: "claude", scope, what: `MCP server ${name}`, why: server.why });
 			continue;
 		}
-		if (JSON.stringify(existing[name]) === JSON.stringify(server)) continue;
+		if (JSON.stringify(existing[name]) === JSON.stringify(server.config)) continue;
 		const replaces = name in existing;
 		plan.items.push({
 			id: `claude-${scope}-mcp-${kind}/${name}`,
@@ -172,7 +168,7 @@ function addMcpServers(
 				.filter(Boolean)
 				.join(" "),
 			ticked: !replaces && !privateToYou,
-			action: { kind: "mcp-server", name, config: server, target },
+			action: { kind: "mcp-server", name, config: server.config, target },
 		});
 	}
 }
