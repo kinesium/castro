@@ -1,6 +1,6 @@
 {
 	"name": "castro",
-	"version": "0.9.1",
+	"version": "0.10.0",
 	"private": true,
 	"description": "A coding agent for the terminal, built on pi, with tasks, handoffs, lessons, checkpoints and review around it",
 	"license": "MIT",
