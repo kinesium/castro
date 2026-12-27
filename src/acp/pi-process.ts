@@ -36,6 +36,17 @@ export interface PiProcessOptions {
 	onGone(why: string | undefined): void;
 }
 
+/** Node's exit code when it has nothing left to do while its program still waits, as on an answer nobody can give. */
+const WAITS_FOREVER = 13;
+
+/** Why a castro that was not stopped is gone. */
+function whyGone(code: number | null, signal: NodeJS.Signals | null): string {
+	if (code === WAITS_FOREVER) {
+		return "Castro stopped: an extension asks something as the session starts, which works only in a terminal";
+	}
+	return `Castro stopped, ${signal ?? `with code ${code}`}`;
+}
+
 /** Splits what a stream says into its lines, at line feeds alone, as JSON's strings may hold other line ends. */
 export function lineReader(onLine: (line: string) => void): (chunk: string) => void {
 	let rest = "";
@@ -78,7 +89,7 @@ export class PiProcess {
 				resolve();
 			};
 			this.#child.on("error", (error) => gone(`Castro did not start: ${error.message}`));
-			this.#child.on("close", (code, signal) => gone(`Castro stopped, ${signal ?? `with code ${code}`}`));
+			this.#child.on("close", (code, signal) => gone(whyGone(code, signal)));
 		});
 	}
 

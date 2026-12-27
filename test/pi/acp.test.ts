@@ -162,14 +162,25 @@ describe("castro acp", () => {
 		});
 	});
 
-	test("shows work that starts by itself, and stops a run you cancel", async ({ sandbox }) => {
+	test("shows work that starts by itself, says why a run failed, and stops what you cancel", async ({ sandbox }) => {
+		const options: JsonObject[] = [{ label: "Yes" }, { label: "No" }];
 		const steps: ScriptStep[] = [
 			{ toolCalls: [{ name: "bash", arguments: { command: "sleep 1; echo ready", run_in_background: true } }] },
 			{ text: "It runs." },
 			{ text: "It is ready." },
+			{ error: { message: "The model is not there" } },
 			{ toolCalls: [{ name: "bash", arguments: { command: "sleep 60" } }] },
+			{ toolCalls: [{ name: "ask", arguments: { questions: [{ name: "Go", question: "Go on?", options }] } }] },
+			// The turn of the handoff that is cancelled, and nothing for the message sent during it.
+			{ toolCalls: [{ name: "bash", arguments: { command: "sleep 61" } }] },
+			{ text: "Going on." },
 		];
 		await withClient(sandbox, steps, async (client) => {
+			const cancelOnce = async (prompt: Promise<string>, what: string, seen: (lines: string[]) => boolean) => {
+				await client.until(what, seen);
+				await client.agent.notify(methods.agent.session.cancel, { sessionId });
+				expect(await prompt).toBe("cancelled");
+			};
 			const { sessionId } = await client.agent.request(methods.agent.session.new, {
 				cwd: sandbox.cwd,
 				mcpServers: [],
@@ -177,11 +188,23 @@ describe("castro acp", () => {
 			expect(await client.prompt(sessionId, "Start it")).toBe("end_turn");
 			await client.until("answer to the command's end", (lines) => lines.includes("agent: It is ready."));
 			expect(client.conversation().at(-2)).toMatch(/^agent: Background command bg1 exited with code 0/);
-			const waiting = client.prompt(sessionId, "Wait for it");
-			await client.until("command", (lines) => lines.includes("sleep 60 in_progress"));
-			await client.agent.notify(methods.agent.session.cancel, { sessionId });
-			expect(await waiting).toBe("cancelled");
+			await expect(client.prompt(sessionId, "Try another")).rejects.toThrow("The model is not there");
+
+			const running = (command: string) => (lines: string[]) => lines.includes(`${command} in_progress`);
+			await cancelOnce(client.prompt(sessionId, "Wait for it"), "command", running("sleep 60"));
 			expect(client.conversation().at(-1)).toMatch(/^sleep 60 failed/);
+
+			client.holdForms = true;
+			await cancelOnce(client.prompt(sessionId, "Ask me"), "question", () => client.forms.length > 0);
+
+			const handoff = client.prompt(sessionId, "/handoff");
+			await client.until("handoff's turn", running("sleep 61"));
+			const held = client.prompt(sessionId, "And this?");
+			await cancelOnce(held, "handoff's turn", running("sleep 61"));
+			expect(await handoff).toBe("cancelled");
+			// The message cancelled with the handoff never reached the agent, whose next answer is to the next one.
+			expect(await client.prompt(sessionId, "Go on")).toBe("end_turn");
+			expect(client.conversation().at(-1)).toBe("agent: Going on.");
 		});
 	});
 

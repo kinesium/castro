@@ -416,14 +416,19 @@ export class Translation {
 					else if (part.type === "toolCall") this.#call(part.id as string, part.name as string, part.arguments as Args);
 				}
 				return;
-			case "toolResult":
+			case "toolResult": {
+				// The pictures a call showed, as screenshots, would be most of what a long session sends again.
+				const content = (message.content as { type: string }[]).map((part) =>
+					part.type === "image" ? { type: "text", text: "(a picture)" } : part,
+				);
 				this.#ended(
 					message.toolCallId as string,
 					message.toolName as string,
-					message as unknown as ToolResult,
+					{ content, details: message.details },
 					message.isError === true,
 				);
 				return;
+			}
 			case "bashExecution":
 				this.#send({
 					sessionUpdate: "tool_call",

@@ -34,6 +34,8 @@ export class TestClient {
 	/** What it answers forms and permission prompts with, in turn. */
 	readonly formAnswers: Record<string, ElicitationContentValue>[] = [];
 	readonly permissionAnswers: string[] = [];
+	/** Leaves forms open, as you do while you think. */
+	holdForms = false;
 	agent!: ClientContext;
 	#connection!: ClientConnection;
 	#child!: ChildProcess;
@@ -57,6 +59,10 @@ export class TestClient {
 			})
 			.onRequest(methods.client.elicitation.create, ({ params }) => {
 				test.forms.push(params);
+				if (test.holdForms) {
+					for (const heard of test.#heard) heard();
+					return new Promise(() => {});
+				}
 				const content = test.formAnswers.shift();
 				return content ? { action: "accept", content } : { action: "cancel" };
 			})

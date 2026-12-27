@@ -461,6 +461,8 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 					? "The handoff was cancelled"
 					: `The handoff failed: ${answer?.errorMessage ?? "the agent wrote no handoff"}`;
 			log("handoff", why);
+			// A client that cancels means the messages it sent meanwhile too.
+			if (servesAcp && (shared.turnAborted || answer?.stopReason === "aborted")) shared.held = [];
 			ctx.ui.notify(`${why}; ${await goesOn()}.`, shared.turnAborted ? "info" : "warning");
 			ended(notHandedOff(), ctx);
 			shared.idle.settledAt = Date.now();

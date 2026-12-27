@@ -2,6 +2,9 @@
 // A prompt of ACP v1 lasts until the work it started is done, so it is answered once the agent rests: after its run,
 // and where a handoff held it, after the run that answers it in the continued session. Work that starts by itself, as
 // when a background command ends, is shown as it happens, outside any prompt.
+
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	type AgentContext,
 	type AvailableCommand,
@@ -14,7 +17,9 @@ import {
 	type SessionUpdate,
 	type StopReason,
 } from "@agentclientprotocol/sdk";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { RpcExtensionUIRequest } from "@earendil-works/pi-coding-agent";
+import type { IndexedSession } from "../history/session-index.ts";
 import { log } from "../log.ts";
 import type { ClientFeatures } from "./client-features.ts";
 import { type Asker, askDialog, askRequest, isDialog } from "./dialogs.ts";
@@ -60,6 +65,14 @@ interface Waiting {
 	reject: (error: Error) => void;
 }
 
+export interface EarlierSession {
+	id: string;
+	chain?: Chain;
+}
+
+/** How long the work of a session has to stop as it is closed, before its castro is ended with it. */
+const CANCEL_MS = 3000;
+
 export interface SessionOptions {
 	client: AgentContext;
 	features: ClientFeatures;
@@ -67,10 +80,10 @@ export interface SessionOptions {
 	/** What every castro is started with, after castro acp's own name. */
 	args: readonly string[];
 	servers: Record<string, ClientMcpServer>;
-	/** The earlier session to open, by the id the client has for it. */
-	earlier?: { id: string; chain: Chain };
-	/** Called once its castro is gone. */
-	onGone(): void;
+	/** The session to open again, by the id the client has for it; without a chain, it has nothing in it yet. */
+	earlier?: EarlierSession;
+	/** Called once its castro is gone, which may be before the session is open. */
+	onGone(session: AcpSession): void;
 }
 
 export class AcpSession {
@@ -97,28 +110,36 @@ export class AcpSession {
 	#startsRun = false;
 	#runs = 0;
 	#outcome: Outcome | undefined;
+	/** How many prompts wait for the run that answers them. */
+	#prompts = 0;
 	/** How many prompts run a command, whose notices are its answer. */
 	#answering = 0;
-	/** Stops the questions open in the client. */
-	readonly #questions = new Set<AbortController>();
+	/** Whether pi compacts the context, during which it takes no prompt. */
+	#compacting = false;
+	/** The questions open in the client, or waiting for it to know the session, with whether a run asked each. */
+	readonly #questions = new Map<AbortController, { inRun: boolean }>();
 
 	private constructor({ client, features, cwd, args, earlier, onGone }: SessionOptions) {
 		this.#client = client;
 		this.#features = features;
 		this.#cwd = cwd;
 		this.#translation = new Translation({ cwd, features, send: (update) => this.#send(update) });
-		const file = earlier?.chain.at(-1)?.file;
+		const file = earlier?.chain?.at(-1)?.file;
+		const reopened = file ? ["--session", file] : earlier ? ["--session-id", earlier.id] : [];
 		this.#pi = new PiProcess({
 			client: features.name,
 			cwd,
-			args: [...args, ...(file ? ["--session", file] : [])],
+			args: [...args, ...reopened],
 			onMessage: (message) => this.#heard(message),
 			onGone: (why) => {
-				for (const waiting of this.#waiting) waiting.reject(new Error(why ?? "The session was closed"));
+				for (const waiting of this.#waiting) {
+					if (why) waiting.reject(new Error(why));
+					else waiting.resolve(undefined);
+				}
 				this.#waiting.clear();
 				this.#stopQuestions();
 				if (why) log("acp", `the session ${this.#id} ended: ${why}`);
-				onGone();
+				onGone(this);
 			},
 		});
 	}
@@ -130,7 +151,7 @@ export class AcpSession {
 			if (Object.keys(options.servers).length > 0) await session.#order({ mcpServers: options.servers });
 			const state = await session.#pi.command({ type: "get_state" });
 			session.#id = options.earlier?.id ?? state.sessionId;
-			if (!options.earlier && !session.#choices?.model) {
+			if (!options.earlier?.chain && !session.#choices?.model) {
 				throw RequestError.authRequired(undefined, "run castro in a terminal and log in with /login");
 			}
 			const { commands } = await session.#pi.command({ type: "get_commands" });
@@ -186,7 +207,7 @@ export class AcpSession {
 	}
 
 	/** Shows the whole conversation of the session and those before it, each until it handed off. */
-	replay(chain: Chain): void {
+	replay(chain: readonly IndexedSession[]): void {
 		const held = this.#held;
 		this.#held = undefined;
 		for (const { file } of chain) for (const entry of entriesOf(file)) this.#translation.entry(entry);
@@ -227,11 +248,17 @@ export class AcpSession {
 				this.#translation.event(message);
 				this.#running = false;
 				this.#runs++;
-				this.#stopQuestions();
-				// A run nobody waits for tells why it failed itself.
-				if (this.#outcome?.stop === "error" && this.#waiting.size === 0) {
+				// Those a stopped run left open; one asked outside it stays.
+				this.#stopQuestions((question) => question.inRun);
+				// Why a run failed is the answer to its prompt, or told where it had none; a handoff says so itself.
+				if (this.#outcome?.stop === "error" && this.#prompts === 0 && !this.#handingOff) {
 					this.#translation.notice("error", this.#outcome.error ?? "The run failed");
 				}
+				break;
+			case "compaction_start":
+			case "compaction_end":
+				this.#compacting = message.type === "compaction_start";
+				this.#translation.event(message);
 				break;
 			default:
 				this.#translation.event(message);
@@ -276,10 +303,11 @@ export class AcpSession {
 
 	async #ask(dialog: Extract<RpcExtensionUIRequest, { method: "select" | "confirm" | "input" | "editor" }>) {
 		const stop = new AbortController();
-		this.#questions.add(stop);
+		this.#questions.set(stop, { inRun: this.#running });
 		const { id } = dialog;
 		try {
-			await this.#whenKnown;
+			await Promise.race([this.#whenKnown, once(stop.signal, "abort")]);
+			stop.signal.throwIfAborted();
 			const asker = this.#asker(stop.signal);
 			const request = dialog.method === "input" ? requestOf(dialog.placeholder) : undefined;
 			const answer = request
@@ -326,8 +354,8 @@ export class AcpSession {
 		};
 	}
 
-	#stopQuestions(): void {
-		for (const stop of this.#questions) stop.abort();
+	#stopQuestions(which: (question: { inRun: boolean }) => boolean = () => true): void {
+		for (const [stop, question] of this.#questions) if (which(question)) stop.abort();
 	}
 
 	/** Has the agent do something only Castro can, which is done once this resolves. */
@@ -348,34 +376,52 @@ export class AcpSession {
 
 	#cancelled = 0;
 
+	/** Gives pi a prompt; resolves as pi has taken it, with what it is over with. */
+	async #give(
+		message: string,
+		images: ImageContent[],
+		isCommand: boolean,
+	): Promise<{ over: Promise<Outcome | undefined> }> {
+		let over: Promise<Outcome | undefined> = Promise.resolve(undefined);
+		if (isCommand) this.#answering++;
+		try {
+			await this.#pi.command(
+				{ type: "prompt", message, images, streamingBehavior: "steer" },
+				// As the answer is read, before what pi does with the prompt is heard.
+				({ disposition }) => {
+					const ran = this.#runs;
+					if (disposition === "handled") over = this.#until(() => this.#rests());
+					else {
+						this.#translation.expectYours();
+						over = this.#until(() => this.#runs > ran && !this.#startsRun);
+					}
+				},
+			);
+		} finally {
+			if (isCommand) this.#answering--;
+		}
+		return { over };
+	}
+
 	async prompt(blocks: readonly ContentBlock[]): Promise<PromptResponse> {
 		const cancelledBefore = this.#cancelled;
 		const { message, images } = piPrompt(blocks, this.#cwd);
 		const [, name] = /^\/(\S+)/.exec(message) ?? [];
+		if (this.#compacting) await this.#until(() => !this.#compacting).catch(() => undefined);
 		if (name === "compact") return this.#compact(message.slice("/compact".length).trim(), cancelledBefore);
-		const command = this.#commands.some((each) => each.extension && each.name === name);
-		if (command) this.#answering++;
-		let rested: Promise<Outcome | undefined> | undefined;
+		const isCommand = this.#commands.some((each) => each.extension && each.name === name);
+		if (!isCommand) this.#prompts++;
+		let outcome: Outcome | undefined;
 		try {
-			await this.#pi.command(
-				{ type: "prompt", message, images, streamingBehavior: "steer" },
-				// As pi takes the prompt, before what it does with it is heard.
-				({ disposition }) => {
-					const ran = this.#runs;
-					if (disposition === "handled") rested = this.#until(() => this.#rests());
-					else {
-						this.#translation.expectYours();
-						rested = this.#until(() => this.#runs > ran && !this.#startsRun);
-					}
-				},
-			);
+			const { over } = await this.#give(message, images, isCommand);
+			outcome = await over;
 		} catch (error) {
-			throw new RequestError(-32603, (error as Error).message);
+			if (this.#cancelled === cancelledBefore) throw new RequestError(-32603, (error as Error).message);
 		} finally {
-			if (command) this.#answering--;
+			if (!isCommand) this.#prompts--;
 		}
-		const outcome = await rested;
-		return { stopReason: this.#stopReason(command ? undefined : outcome, cancelledBefore) };
+		// The last run is the answer to a prompt, but not to a command, which may have started none.
+		return { stopReason: this.#stopReason(isCommand ? undefined : outcome, cancelledBefore) };
 	}
 
 	async #compact(customInstructions: string, cancelledBefore: number): Promise<PromptResponse> {
@@ -413,8 +459,10 @@ export class AcpSession {
 		return this.setup.configOptions;
 	}
 
-	close(): Promise<void> {
-		this.#stopQuestions();
-		return this.#pi.stop();
+	/** Ends the session, cancelling what it works on. */
+	async close(): Promise<void> {
+		const cancelled = this.cancel().catch(() => undefined);
+		if (this.#waiting.size > 0) await Promise.race([cancelled, sleep(CANCEL_MS, undefined, { ref: false })]);
+		await this.#pi.stop();
 	}
 }

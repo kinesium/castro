@@ -21,7 +21,7 @@ import { type OpenSessionRecord, openSessions } from "../sessions/open-sessions.
 import { PROCESS_TITLE, recordRunningVersion } from "../setup/running.ts";
 import { type ClientFeatures, clientFeatures } from "./client-features.ts";
 import type { ClientMcpServer } from "./messages.ts";
-import { AcpSession } from "./session.ts";
+import { AcpSession, type EarlierSession } from "./session.ts";
 import { type Chain, chainWith, readChains, sessionPage } from "./sessions.ts";
 
 const LOGIN = "--login";
@@ -104,33 +104,36 @@ async function askTrust({ client, requestId }: Asked, cwd: string): Promise<bool
 /** Speaks ACP on the standard streams until the client ends them, starting each session's castro with the arguments. */
 async function serve(args: readonly string[]): Promise<void> {
 	const sessions = new Map<string, AcpSession>();
+	/** The sessions whose castro stopped, by itself or as the client closed them. */
+	const ended = new Set<string>();
 	let features: ClientFeatures = clientFeatures({});
 
 	const sessionOf = (id: string): AcpSession => {
 		const session = sessions.get(id);
-		if (!session) throw RequestError.sessionNotFound(id);
-		return session;
+		if (session) return session;
+		if (ended.has(id)) throw new RequestError(-32603, "Castro stopped in this session; open it again to go on");
+		throw RequestError.sessionNotFound(id);
 	};
 	const start = async (
 		{ client, requestId }: Asked,
 		{ cwd, mcpServers: servers }: { cwd: string; mcpServers: McpServer[] },
-		earlier?: { id: string; chain: Chain },
+		earlier?: EarlierSession,
 	): Promise<AcpSession> => {
 		requireFolder(cwd);
-		const open = async (): Promise<AcpSession> => {
-			const session: AcpSession = await AcpSession.open({
+		const open = () =>
+			AcpSession.open({
 				client,
 				features,
 				cwd,
 				args,
 				servers: mcpServers(servers),
 				earlier,
-				onGone: () => {
-					if (sessions.get(session?.id) === session) sessions.delete(session.id);
+				onGone: (session) => {
+					if (sessions.get(session.id) !== session) return;
+					sessions.delete(session.id);
+					ended.add(session.id);
 				},
 			});
-			return session;
-		};
 		try {
 			let session = await open();
 			if (session.untrusted && features.forms) {
@@ -142,6 +145,7 @@ async function serve(args: readonly string[]): Promise<void> {
 				}
 			}
 			sessions.set(session.id, session);
+			ended.delete(session.id);
 			return session;
 		} catch (error) {
 			if (error instanceof RequestError) throw error;
@@ -151,10 +155,12 @@ async function serve(args: readonly string[]): Promise<void> {
 	/** Opens an earlier session at its latest, once whatever had it open has left it. */
 	const reopen = async (asked: Asked, params: { sessionId: string; cwd: string; mcpServers?: McpServer[] }) => {
 		const { sessionId: id, cwd } = params;
-		await sessions.get(id)?.close();
+		const here = sessions.get(id);
+		await here?.close();
 		const chain = chainWith(await readChains(), id);
-		if (!chain) throw RequestError.sessionNotFound(id);
-		await refuseOpen(chain);
+		// pi keeps a session once it has an answer, so one opened here without any has nothing to go back to.
+		if (!chain && !here) throw RequestError.sessionNotFound(id);
+		if (chain) await refuseOpen(chain);
 		return { chain, session: await start(asked, { cwd, mcpServers: params.mcpServers ?? [] }, { id, chain }) };
 	};
 	/** Has a session show itself once the answer that names it is on its way. */
@@ -193,7 +199,7 @@ async function serve(args: readonly string[]): Promise<void> {
 		})
 		.onRequest(methods.agent.session.load, async (asked) => {
 			const { session, chain } = await reopen(asked, asked.params);
-			session.replay(chain);
+			session.replay(chain ?? []);
 			return session.setup;
 		})
 		.onRequest(methods.agent.session.resume, async (asked) => {
@@ -214,7 +220,10 @@ async function serve(args: readonly string[]): Promise<void> {
 		})
 		.onRequest(methods.agent.session.prompt, ({ params }) => sessionOf(params.sessionId).prompt(params.prompt))
 		.onNotification(methods.agent.session.cancel, async ({ params }) => {
-			await sessions.get(params.sessionId)?.cancel();
+			await sessions
+				.get(params.sessionId)
+				?.cancel()
+				.catch((error: Error) => log("acp", `could not cancel: ${error.message}`));
 		})
 		.onRequest(methods.agent.session.setConfigOption, async ({ params }) => {
 			const configOptions = await sessionOf(params.sessionId).choose(params.configId, params.value);
