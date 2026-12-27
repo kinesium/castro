@@ -6,6 +6,10 @@ import { lockSync } from "proper-lockfile";
 
 export type JsonObject = Record<string, unknown>;
 
+export function isJsonObject(value: unknown): value is JsonObject {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function readJsonObject(path: string): JsonObject | undefined {
 	let text: string;
 	try {
@@ -15,10 +19,8 @@ export function readJsonObject(path: string): JsonObject | undefined {
 		throw error;
 	}
 	const value: unknown = JSON.parse(text);
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
-		throw new Error(`${path} does not hold a JSON object`);
-	}
-	return value as JsonObject;
+	if (!isJsonObject(value)) throw new Error(`${path} does not hold a JSON object`);
+	return value;
 }
 
 export interface UpdateOptions {
