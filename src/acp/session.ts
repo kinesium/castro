@@ -82,8 +82,8 @@ export interface SessionOptions {
 	servers: Record<string, ClientMcpServer>;
 	/** The session to open again, by the id the client has for it; without a chain, it has nothing in it yet. */
 	earlier?: EarlierSession;
-	/** Called once its castro is gone, which may be before the session is open. */
-	onGone(session: AcpSession): void;
+	/** Called once its castro is gone, with why, unless it was closed; it may be before the session is open. */
+	onGone(session: AcpSession, why: string | undefined): void;
 }
 
 export class AcpSession {
@@ -139,7 +139,7 @@ export class AcpSession {
 				this.#waiting.clear();
 				this.#stopQuestions();
 				if (why) log("acp", `the session ${this.#id} ended: ${why}`);
-				onGone(this);
+				onGone(this, why);
 			},
 		});
 	}

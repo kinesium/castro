@@ -104,14 +104,14 @@ async function askTrust({ client, requestId }: Asked, cwd: string): Promise<bool
 /** Speaks ACP on the standard streams until the client ends them, starting each session's castro with the arguments. */
 async function serve(args: readonly string[]): Promise<void> {
 	const sessions = new Map<string, AcpSession>();
-	/** The sessions whose castro stopped, by itself or as the client closed them. */
-	const ended = new Set<string>();
+	/** The sessions whose castro stopped by itself, which the client may open again. */
+	const stopped = new Set<string>();
 	let features: ClientFeatures = clientFeatures({});
 
 	const sessionOf = (id: string): AcpSession => {
 		const session = sessions.get(id);
 		if (session) return session;
-		if (ended.has(id)) throw new RequestError(-32603, "Castro stopped in this session; open it again to go on");
+		if (stopped.has(id)) throw new RequestError(-32603, "Castro stopped in this session; open it again to go on");
 		throw RequestError.sessionNotFound(id);
 	};
 	const start = async (
@@ -128,10 +128,10 @@ async function serve(args: readonly string[]): Promise<void> {
 				args,
 				servers: mcpServers(servers),
 				earlier,
-				onGone: (session) => {
+				onGone: (session, why) => {
 					if (sessions.get(session.id) !== session) return;
 					sessions.delete(session.id);
-					ended.add(session.id);
+					if (why) stopped.add(session.id);
 				},
 			});
 		try {
@@ -145,7 +145,7 @@ async function serve(args: readonly string[]): Promise<void> {
 				}
 			}
 			sessions.set(session.id, session);
-			ended.delete(session.id);
+			stopped.delete(session.id);
 			return session;
 		} catch (error) {
 			if (error instanceof RequestError) throw error;
@@ -245,10 +245,10 @@ async function serve(args: readonly string[]): Promise<void> {
 			Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>,
 		),
 	);
-	const stopped = new Promise<void>((resolve) => {
+	const signalled = new Promise<void>((resolve) => {
 		for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => resolve());
 	});
-	await Promise.race([connection.closed, stopped]);
+	await Promise.race([connection.closed, signalled]);
 	await Promise.all([...sessions.values()].map((session) => session.close()));
 }
 

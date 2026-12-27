@@ -27,7 +27,7 @@ describe("castroHelp", () => {
 		);
 		expect(help).not.toContain("Update pi,");
 		expect(help).toContain(
-			"Show help for install/remove/uninstall/update/rollback/import/sessions/history/idea/doctor/list/config/auth/mcp",
+			"Show help for install/remove/uninstall/update/rollback/import/sessions/history/idea/acp/doctor/list/config/auth/mcp",
 		);
 		expect(help).toContain("  castro list                      List installed extensions");
 	});
