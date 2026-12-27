@@ -2,7 +2,8 @@
 
 A coding agent for the terminal, built on [pi](https://github.com/earendil-works/pi), with the workflow around it that long work needs: tasks that carry across sessions, handoffs before the context bloats, lessons, history, checkpoints and review, several accounts, and one overview of every open session.
 
-It runs in any terminal, and is at home in [Casterm](https://github.com/todor-jovanovski/casterm), the terminal app made for it, whose editor, language servers and panes it uses.
+It runs in any terminal, and in Zed, JetBrains' IDEs and other editors that speak the [Agent Client Protocol](https://agentclientprotocol.com).
+It is at home in [Casterm](https://github.com/todor-jovanovski/casterm), the terminal app made for it, whose editor, language servers and panes it uses.
 
 Castro is in daily use, and until it has a stable version, anything may change between releases.
 
@@ -56,6 +57,31 @@ An agent already open says when another version becomes current; `/restart` star
 - `castro import` brings over what you choose from your pi and Claude Code setups, and `castro doctor` checks, and fixes, what can drift.
 
 pi's own features work as they do in pi: skills, prompt templates, themes, packages, MCP servers, `/tree`, `/fork` and thinking levels, and `~/.castro/agent/keybindings.json` for its keys.
+
+## In Zed, JetBrains' IDEs and other editors
+
+`castro acp` is Castro as an agent of your editor's: your tasks are its plan, the agent's questions its forms, and it lists every session of Castro's, those from the terminal too.
+The editor starts it, with the full path to `castro`.
+
+In Zed, in `settings.json`:
+
+```json
+{
+  "agent_servers": {
+    "Castro": { "type": "custom", "command": "/Users/you/.local/bin/castro", "args": ["acp"] }
+  }
+}
+```
+
+In a JetBrains IDE, choose Add Custom Agent in the menu of the AI Chat, which opens `~/.jetbrains/acp.json`:
+
+```json
+{
+  "agent_servers": {
+    "Castro": { "command": "/Users/you/.local/bin/castro", "args": ["acp"] }
+  }
+}
+```
 
 ## Where things are
 

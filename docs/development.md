@@ -29,6 +29,15 @@ What working on Castro itself teaches that its code and its errors do not say.
 - pi writes a session's file only after its first message, so a session is resumed by its path, which starts one there, rather than by its id, which fails until then.
 - Setting `process.title`, as pi and Castro do, replaces the command line `ps` shows, so Castro tells which versions run from the records agents keep in `~/.castro/install/running`.
 
+## ACP clients
+
+- `test/pi/acp-client.ts` is a client over the built `castro acp`, with the scripted model.
+  The protocol's own conformance kit checks far more, in about two minutes, too long for CI: run it when `src/acp` changes, with a script that starts `castro acp` under a throwaway home with that model, `uvx --from git+https://github.com/agentclientprotocol/acp-tck@v0.6.0 acp-tck --agent-cwd <folder> -- <script>`.
+- pi's RPC mode reads its input only once every `session_start` handler is done, so a dialog awaited in one never gets an answer, and pi exits with Node's code 13.
+- pi runs an MCP server's `env` or header value that starts with `!` as a command, and puts variables in for `$NAME`; a value to take as it is needs `$!` and `$$`.
+- pi writes a session's file only once the session has an answer, so one without any cannot be opened by its file.
+- In Zed, `dev: open acp logs` shows every message; in a JetBrains IDE, Get ACP Logs in the AI Chat's menu collects them.
+
 ## CI and releases
 
 - CI's Macs are Intel ones, and nothing on it runs on Apple silicon ([ADR-0029](adr/0029-ci-tests-each-change-once-on-the-macs-github-has.md)), so what depends on the processor is yours to try.

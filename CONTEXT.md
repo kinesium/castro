@@ -18,6 +18,7 @@ _Avoid_: the terminal (on its own), the IDE
 
 **ACP mode**:
 Castro run by an ACP client with `castro acp`, which draws the conversation itself; Castro's views that ACP cannot carry stay in its terminal interface.
+A session there and those that continue it are one thread to the client.
 _Avoid_: headless mode, server mode
 
 **Project**:
@@ -116,7 +117,7 @@ In Castro it is only a safety net for a run that overflows before its turn ends.
 _Avoid_: handoff
 
 **Open session**:
-A session an agent has open right now, in any terminal, which publishes its state for the orchestrator: working, waiting for you, idle or failed.
+A session an agent has open right now, in any terminal or ACP client, which publishes its state for the orchestrator: working, waiting for you, idle or failed.
 _Avoid_: live session, running session, active session
 
 **Orchestrator**:

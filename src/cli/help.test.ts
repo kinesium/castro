@@ -22,6 +22,7 @@ describe("castroHelp", () => {
 				"  castro sessions [--list]         Every open session, those waiting for you first, and every open task: go to a session, stop or message it, or start an agent on a task\n" +
 				"  castro history [--all] <words>   Search what this project's sessions said and ran, or with --all every project's, and how to resume each\n" +
 				"  castro idea [--general] [<text>] Note an idea for this project, or for none; without text, write it in the editor\n" +
+				"  castro acp [options]             Serve Zed, a JetBrains IDE or another ACP client, which starts it; options go to its sessions\n" +
 				"  castro doctor                    Check pi's search tools and the session history, and fix what drifted",
 		);
 		expect(help).not.toContain("Update pi,");

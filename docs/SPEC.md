@@ -10,7 +10,7 @@ The agent keeps short- and long-term memory, renews its context before it bloats
 Its work is easy to review and to undo, providers and subscriptions are easy to switch, and usage is visible per provider.
 An orchestrator oversees and manages every open session, in a terminal UI of Castro's own.
 
-Castro runs in any terminal, and best in [Casterm](https://github.com/todor-jovanovski/casterm), the terminal app made for it ([ADR-0027](adr/0027-castro-is-the-workflow-and-casterm-its-terminal.md)): there the agent asks the editor's language servers, your messages say where you are in the editor, reviews and proposed edits open beside the agent, and the orchestrator goes to any session.
+Castro runs in any terminal, in Zed, JetBrains' IDEs and other clients of the Agent Client Protocol, and best in [Casterm](https://github.com/todor-jovanovski/casterm), the terminal app made for it ([ADR-0027](adr/0027-castro-is-the-workflow-and-casterm-its-terminal.md)): there the agent asks the editor's language servers, your messages say where you are in the editor, reviews and proposed edits open beside the agent, and the orchestrator goes to any session.
 What shows or edits code, or runs and debugs apps, is Casterm's, for every agent in it, and never Castro's ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
 
 All of its user's work goes through Castro, so it aims for a seamless experience and broad support for the providers, project types and setups developers use, and never settles for the quickest solution where a thorough one exists.
@@ -22,6 +22,7 @@ All of its user's work goes through Castro, so it aims for a seamless experience
 - Castro ships as a `castro` command on a pinned pi version, with Castro's extensions built in and its own settings folder ([ADR-0004](adr/0004-own-command-on-pinned-pi.md)).
   An automated flow adopts new pi versions only when Castro's tests pass against them, and the previous version stays installed for a one-command rollback.
 - Castro reaches Casterm through its socket, whose requests any agent can make, and everything it does only there is in `src/casterm`; none of it starts in another terminal.
+- `castro acp` serves clients of the Agent Client Protocol, and runs a castro of its own for each of their sessions ([ADR-0031](adr/0031-each-acp-session-is-a-castro-of-its-own.md)); all of it is in `src/acp`, but for what the session's castro reports and takes, in `src/agent/acp.ts`.
 - Castro and pi are built into one bundle with pi's own build script, taken from the pinned release and patched for Castro ([ADR-0014](adr/0014-one-bundle-built-with-pis-own-build-script.md)).
 - Castro runs on its own Node, at the exact version each release was tested on, which installing Castro downloads and verifies; it is never put on the `PATH` of the commands the agent runs ([ADR-0016](adr/0016-castro-runs-on-its-own-pinned-node.md)).
   The ripgrep and fd that pi searches with are pinned and installed the same way.
@@ -355,7 +356,7 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 
 ## Open sessions and the orchestrator
 
-- Every agent in pi's interactive mode, in any terminal, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
+- Every agent you work in, in any terminal or an ACP client, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
   - Working: a run is under way, with the tool it runs, such as `$ npm test`, or the start of what the model just said.
   - Waiting for you: a question or a confirmation waits on you, with its title.
   - Idle: no run, with the start of the last answer, or "stopped" after a stopped run.
@@ -377,6 +378,30 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
   - An existing folder that is not a checkout of the task's project is refused, saying which project the task belongs to, while a new task joins the project of any existing folder.
   - Outside Casterm, Castro still creates the folder or worktree, then prints the command that starts the agent there.
 - `castro sessions` shows it full screen in any terminal, and `--list` prints one line per session; `/sessions` shows it over the agent's page.
+
+## In an ACP client
+
+`castro acp` is the same harness for Zed, JetBrains' IDEs and other clients of the [Agent Client Protocol](https://agentclientprotocol.com), which draw the conversation themselves ([ADR-0031](adr/0031-each-acp-session-is-a-castro-of-its-own.md)).
+Options after it, such as `--model`, go to each session.
+
+- The task's plan is the client's plan, its first open step the one under way.
+- The model, under each account the folder's list names, how much it thinks, and ask before editing, as the session's mode, are the client's to choose from; choosing another account's model follows the rules of `/model`, a handoff among them.
+- The agent's questions are a form of the client's, and a proposed edit its permission prompt, with the change as a diff, where you accept it, accept it and those to come, reject it, or reject it with what to do instead.
+  A client without forms offers a question's answers as buttons, and the agent asks what takes more in its answer.
+- Edits are diffs, and a command's output shows in a terminal in clients that show one, as Zed does.
+- Commands, prompt templates and skills are the client's slash commands, but for those that open one of Castro's views, and what a command says is its answer.
+- Notices are the client's, and in a client without them, warnings and errors are messages.
+- A handoff, and pi's compaction, is an entry in the conversation, with its summary.
+  The thread goes on in the continued session, and a message sent meanwhile is answered there.
+  Cancelling during a handoff cancels the messages sent meanwhile too.
+- The client lists every session of Castro's, those from the terminal among them, each with those that continue it as one thread, and opens any at its latest, showing the whole conversation, without the pictures its tools took.
+  A session open in another agent is refused, with where it is.
+- Work that starts by itself, as when a background command ends, shows as it happens.
+- The client's MCP servers, over stdio or HTTP, are the session's beside your own, with their values taken literally.
+- A folder with settings, skills or extensions of its own that you have not decided on yet asks whether to trust it before the session starts, and keeps the answer; a client without forms is told to run `castro` there once.
+- Without an account logged in, the client offers to log in, in a terminal, with `castro acp --login`.
+
+What takes Casterm, as the language tools and the location line, is not there, and the client's own file and terminal methods are not used.
 
 ## Terminal UI
 
@@ -515,12 +540,8 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 ## Build plan
 
 Each phase is built whole and ends with its tests passing.
-Built are the `castro` command on a pinned pi with import, releases and the look; continuity, which is tasks, briefings, handoffs, lessons and history; accounts per project, checkpoints, review and ask before editing; and Castro in Casterm but for ACP mode.
+Built are the `castro` command on a pinned pi with import, releases and the look; continuity, which is tasks, briefings, handoffs, lessons and history; accounts per project, checkpoints, review and ask before editing; and Castro in Casterm and in ACP clients.
 The editor, the keymap, running and debugging were built too, and went to Casterm ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
-
-### Phase 5: Castro in Casterm
-
-What is left is ACP mode, `castro acp`: the same harness for Zed, JetBrains IDEs and other ACP clients, with tasks as the client's plan, commands as its commands, questions as its forms, and sessions it can list and resume.
 
 ### Phase 6: accounts and usage
 
