@@ -25,7 +25,8 @@ export function resumeCommand(record: OpenSessionRecord): string | undefined {
 /** What to say of a session outside Casterm, which has no pane to go to. */
 export function outsideCasterm(record: OpenSessionRecord): string {
 	const resume = resumeCommand(record);
-	const runs = `"${titleOf(record)}" runs outside Casterm, as pid ${record.pid} in ${record.cwd}`;
+	const place = record.client ? `in ${record.client}` : "outside Casterm";
+	const runs = `"${titleOf(record)}" runs ${place}, as pid ${record.pid} in ${record.cwd}`;
 	return resume ? `${runs}; once it quits, ${resume} resumes it` : `${runs}, kept only in memory`;
 }
 

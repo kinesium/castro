@@ -61,6 +61,7 @@ describe("the file tools while ask before editing is on", () => {
 		);
 		expect(proposed).toEqual([
 			{
+				call: "edit",
 				tool: "edit",
 				path: file,
 				shown: "file.txt",

@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { reportToCasterm } from "../casterm/reporting.ts";
+import { acpInterface } from "./acp.ts";
 import { askBeforeEditing, editAsker } from "./ask-before-editing.ts";
 import { registerAskTool } from "./ask-tool.ts";
 import { backgroundInterface } from "./background.ts";
@@ -53,6 +54,8 @@ export function castroExtension(pi: ExtensionAPI): void {
 	// ask once they have decided, and of your messages, as the location line's, which a message held for the continued
 	// session keeps.
 	handoffs(pi);
+	// Last, so what it reports as a session starts or a message ends is what the others have made of it.
+	acpInterface(pi);
 	releaseNotice(pi);
 	packageNotices(pi);
 }

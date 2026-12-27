@@ -1,5 +1,5 @@
 // The notice of a newer release (ADR-0021), as pi's own notice of a newer pi, which Castro turns off: an agent starting
-// in your terminal checks GitHub at most once a day, in the background so the start never waits, and says when a
+// where you work with it checks GitHub at most once a day, in the background so the start never waits, and says when a
 // release newer than the current version is out, logging what each check found. PI_SKIP_VERSION_CHECK, pi's switch for
 // its notice, turns it off, and pi's offline mode keeps it to what the last check found.
 import { readFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { readCastroPackage, thisPackageDir } from "../setup/castro-package.ts";
 import { installLayout, readCurrent } from "../setup/install-layout.ts";
 import { latestRelease } from "../setup/releases.ts";
 import { compareVersions } from "../setup/versions.ts";
+import { attended } from "./attended.ts";
 import { callersEnvironment } from "./environment.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,7 +26,7 @@ let started = false;
 
 export function releaseNotice(pi: ExtensionAPI): void {
 	pi.on("session_start", (_event, ctx) => {
-		if (started || ctx.mode !== "tui") return;
+		if (started || !attended(ctx)) return;
 		started = true;
 		const notify = noticeOnce((message) => ctx.ui.notify(message, "info"));
 		checkForRelease(notify).catch((error: Error) =>

@@ -121,7 +121,7 @@ function listLine(row: OverviewRow): string {
 		titleOf(record),
 		record.detail ? `- ${record.detail}` : "",
 		record.background ? `[${record.background} in background]` : "",
-		record.casterm ? `(Casterm pane ${record.casterm.pane})` : `(pid ${record.pid})`,
+		record.casterm ? `(Casterm pane ${record.casterm.pane})` : `(${record.client ?? `pid ${record.pid}`})`,
 	]
 		.filter(Boolean)
 		.join("  ");

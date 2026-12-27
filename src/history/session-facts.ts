@@ -11,6 +11,7 @@ import {
 	BACKGROUND_MOVED,
 	BACKGROUND_STARTED,
 	type BackgroundEndDetails,
+	HANDOFF_MESSAGE,
 	TASK_ENTRY,
 } from "./entries.ts";
 
@@ -51,6 +52,8 @@ export interface SessionDigest {
 	cwd?: string;
 	/** The session file this one carries on from, or was forked from. */
 	parent?: string;
+	/** The id of the session whose handoff it starts with, or the one it was forked from does. */
+	from?: string;
 	started?: number;
 	/** When its latest entry was written. */
 	active?: number;
@@ -273,6 +276,8 @@ export function readEntry(digest: SessionDigest, entry: unknown): void {
 			return;
 		case "custom_message":
 			if (entry.customType === BACKGROUND_MESSAGE) readBackgroundEnd(digest, entry.details);
+			else if (entry.customType === HANDOFF_MESSAGE && isObject(entry.details))
+				digest.from ??= stringOf(entry.details.from);
 			return;
 		case "message":
 			readMessage(digest, entry.message);

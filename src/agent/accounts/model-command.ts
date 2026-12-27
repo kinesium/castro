@@ -176,7 +176,10 @@ export async function openModelPicker(
 }
 
 /** Whether a row is among the session's scoped models, or undefined while the session has none. */
-function scopedFilter(runtime: AccountsRuntime, ctx: ExtensionContext): ((row: ModelRow) => boolean) | undefined {
+export function scopedFilter(
+	runtime: AccountsRuntime,
+	ctx: ExtensionContext,
+): ((row: ModelRow) => boolean) | undefined {
 	const scoped = ctx.scopedModels;
 	if (scoped.length === 0) return undefined;
 	return isScopedRow(

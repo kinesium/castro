@@ -46,6 +46,12 @@ switch (routeCommand(args)) {
 		await runIdea(args.slice(1));
 		break;
 	}
+	case "acp": {
+		const { runAcp } = await import("../acp/agent.ts");
+		const piArgs = await runAcp(args.slice(1));
+		if (piArgs) await startPi(piArgs);
+		break;
+	}
 	case "current-step": {
 		prepareForPi();
 		const { runCurrentStep } = await import("./current-step.ts");

@@ -146,13 +146,14 @@ export async function rollback(layout: InstallLayout, options: InstallerOptions)
 
 /**
  * What castro update and castro rollback say of the open agents that run a version other than the one now current,
- * which run it until they start again: with /restart, or by quitting and running castro where an agent has no
- * /restart.
+ * which run it until they start again: with /restart, by quitting and running castro where an agent has no /restart, or
+ * as an ACP client starts castro acp again.
  */
 export function otherVersionAgents(records: readonly OpenSessionRecord[], current: string): string[] {
 	const others = records.filter((record) => record.castro !== current);
+	const clients = [...new Set(others.flatMap((record) => record.client ?? []))].sort();
 	const restarting = others.filter((record) => record.restarts).length;
-	const quitting = others.length - restarting;
+	const quitting = others.filter((record) => !record.restarts && !record.client).length;
 	const lines: string[] = [];
 	if (restarting === 1) {
 		lines.push(`An open agent still runs another version; /restart in it starts it on Castro ${current}.`);
@@ -167,6 +168,9 @@ export function otherVersionAgents(records: readonly OpenSessionRecord[], curren
 		lines.push(
 			`${quitting} open agents run versions without /restart; quitting each and running castro starts it on Castro ${current}.`,
 		);
+	}
+	for (const client of clients) {
+		lines.push(`${client} still runs another version; restarting its agent there starts it on Castro ${current}.`);
 	}
 	return lines;
 }

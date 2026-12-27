@@ -74,6 +74,8 @@ function editOperations(): EditOperations {
 
 /** An edit or write the agent proposes while ask before editing is on, for you to accept, adjust or reject. */
 export interface ProposedEdit {
+	/** The id of the agent's call. */
+	call: string;
 	tool: "edit" | "write";
 	/** Absolute. */
 	path: string;
@@ -158,13 +160,15 @@ async function makeAccepted(edit: ProposedEdit, accepted: Buffer, asker: EditAsk
 
 /** The file operations of one call while ask before editing is on, whose write waits for your answer. */
 class ProposedCall {
+	readonly #id: string;
 	readonly #asker: EditAsker;
 	readonly #cwd: string;
 	readonly #signal: AbortSignal | undefined;
 	/** The edit you accepted, once it is made. */
 	accepted: Accepted | undefined;
 
-	constructor(asker: EditAsker, cwd: string, signal: AbortSignal | undefined) {
+	constructor(id: string, asker: EditAsker, cwd: string, signal: AbortSignal | undefined) {
+		this.#id = id;
 		this.#asker = asker;
 		this.#cwd = cwd;
 		this.#signal = signal;
@@ -174,7 +178,7 @@ class ProposedCall {
 	async #propose(tool: ProposedEdit["tool"], path: string, before: Buffer | undefined, after: Buffer) {
 		const within = relative(this.#cwd, path);
 		const shown = within && !within.startsWith("..") && !isAbsolute(within) ? within : path;
-		const edit: ProposedEdit = { tool, path, shown, before, after };
+		const edit: ProposedEdit = { call: this.#id, tool, path, shown, before, after };
 		const answer = await this.#asker.propose(edit, this.#signal);
 		if ("rejected" in answer) throw new Error(rejection(shown, answer.rejected));
 		const merged = await makeAccepted(edit, answer.accepted, this.#asker);
@@ -242,13 +246,14 @@ export function fileTools(cwd: string, asker: (ctx: ExtensionContext) => EditAsk
 	const write = createWriteToolDefinition(cwd);
 	/** Runs a call as a proposed edit, while ask before editing is on. */
 	const proposed = <T>(
+		id: string,
 		ctx: ExtensionContext,
 		asking: EditAsker,
 		signal: AbortSignal | undefined,
 		run: (call: ProposedCall) => Promise<AgentToolResult<T>>,
 	) =>
 		oneAtATime(async () => {
-			const call = new ProposedCall(asking, ctx.cwd, signal);
+			const call = new ProposedCall(id, asking, ctx.cwd, signal);
 			return call.result(await run(call));
 		});
 	return {
@@ -258,7 +263,7 @@ export function fileTools(cwd: string, asker: (ctx: ExtensionContext) => EditAsk
 				const run = (operations: EditOperations) =>
 					createEditToolDefinition(ctx.cwd, { operations }).execute(id, params, signal, onUpdate, ctx);
 				const asking = asker(ctx);
-				return asking ? proposed(ctx, asking, signal, (call) => run(call.editOperations())) : run(editOperations());
+				return asking ? proposed(id, ctx, asking, signal, (call) => run(call.editOperations())) : run(editOperations());
 			},
 		} satisfies typeof edit,
 		write: {
@@ -267,7 +272,7 @@ export function fileTools(cwd: string, asker: (ctx: ExtensionContext) => EditAsk
 				const run = (operations?: WriteOperations) =>
 					createWriteToolDefinition(ctx.cwd, operations && { operations }).execute(id, params, signal, onUpdate, ctx);
 				const asking = asker(ctx);
-				return asking ? proposed(ctx, asking, signal, (call) => run(call.writeOperations())) : run();
+				return asking ? proposed(id, ctx, asking, signal, (call) => run(call.writeOperations())) : run();
 			},
 		} satisfies typeof write,
 	};

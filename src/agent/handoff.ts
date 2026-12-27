@@ -45,8 +45,10 @@ import { log } from "../log.ts";
 import { DEFAULT_SETTINGS, ensureSettingsFile, readSettings, type Settings, settingsFile } from "../settings.ts";
 import { ensureProjectDir } from "../workspace.ts";
 import { setModelOnceKnown } from "./accounts/set-model.ts";
+import { attended } from "./attended.ts";
 import { backgroundCommands } from "./background-tools.ts";
 import { carriedSwitches } from "./carried-switches.ts";
+import { servesAcp } from "./environment.ts";
 import { Noted } from "./look/noted.ts";
 import { limitsModel, type Model } from "./routed-model.ts";
 import { taskSession } from "./task-session.ts";
@@ -129,7 +131,16 @@ const shared: {
 	idle: {},
 };
 
-const endListeners = new Set<() => void>();
+/** How a handoff ended. */
+export interface HandoffEnd {
+	/** Whether the continued session started, rather than this one going on. */
+	continued: boolean;
+	/** Whether the session goes on working by itself, on a message you sent meanwhile or after a limit. */
+	goesOn: boolean;
+}
+
+const startListeners = new Set<(session: string) => void>();
+const endListeners = new Set<(end: HandoffEnd) => void>();
 
 /**
  * Asks a question once the run that just ended has handed off, or once it is clear it does not: a question needs no
@@ -152,17 +163,28 @@ export function handoffUnderWay(): boolean {
 	return shared.phase === "turn" || shared.phase === "switching";
 }
 
+/** Calls back as a handoff's turn starts, with the id of the session that hands off; returns how to stop. */
+export function onHandoffStart(listener: (session: string) => void): () => void {
+	startListeners.add(listener);
+	return () => startListeners.delete(listener);
+}
+
 /** Calls back as a handoff ends, whether the continued session started or this one goes on; returns how to stop. */
-export function onHandoffEnd(listener: () => void): () => void {
+export function onHandoffEnd(listener: (end: HandoffEnd) => void): () => void {
 	endListeners.add(listener);
 	return () => endListeners.delete(listener);
 }
 
 /** Ends a handoff; the questions left for after the run are asked in the session that goes on, given as ctx. */
-function ended(ctx?: ExtensionContext): void {
+function ended(end: HandoffEnd, ctx?: ExtensionContext): void {
 	shared.phase = "idle";
-	for (const listener of endListeners) listener();
+	for (const listener of endListeners) listener(end);
 	if (ctx) askWaiting(ctx);
+}
+
+/** How a handoff that did not happen ends: an ACP client's session answers the messages held meanwhile itself. */
+function notHandedOff(stays = true): HandoffEnd {
+	return { continued: false, goesOn: stays && servesAcp && shared.held.length > 0 };
 }
 
 /** The threshold the message box measures the context against, while handoffs are automatic. */
@@ -209,7 +231,7 @@ function lastAssistant(branch: readonly SessionEntry[], from: number): Assistant
  */
 function dispatch(request: HandoffRequest): boolean {
 	const { pi, ctx } = shared;
-	if (!pi || !ctx || shared.phase !== "idle" || shared.next || ctx.mode !== "tui") return false;
+	if (!pi || !ctx || shared.phase !== "idle" || shared.next || !attended(ctx)) return false;
 	if (!ctx.isIdle() || ctx.hasPendingMessages() || shared.dialogs > shared.questions.open) return false;
 	shared.next = request;
 	const why =
@@ -232,7 +254,7 @@ function dispatch(request: HandoffRequest): boolean {
 export function switchHandsOff(ctx: ExtensionContext): boolean {
 	const { automatic, threshold, idleThreshold } = shared.settings.handoff;
 	const usage = ctx.getContextUsage();
-	if (!automatic || ctx.mode !== "tui" || !usage || usage.tokens === null) return false;
+	if (!automatic || !attended(ctx) || !usage || usage.tokens === null) return false;
 	return worthRenewing({
 		tokens: usage.tokens,
 		idleThreshold,
@@ -263,7 +285,7 @@ function armIdle(ctx: ExtensionContext): void {
 	disarmIdle();
 	const { requestAt } = shared.idle;
 	const model = limitsModel(ctx);
-	if (!shared.settings.handoff.automatic || ctx.mode !== "tui" || requestAt === undefined || !model) return;
+	if (!shared.settings.handoff.automatic || !attended(ctx) || requestAt === undefined || !model) return;
 	// pi asks for the cache's retention only through PI_CACHE_RETENTION, which pi-ai reads itself.
 	const ttl = getPromptCacheTtlMs(model, undefined);
 	if (ttl === undefined) return;
@@ -319,11 +341,16 @@ function mergedHeld(held: readonly HeldMessage[]): string | (ImageContent | { ty
 
 /**
  * Puts the messages held during a handoff that did not happen back into the message editor, before what you typed
- * since, as pi does with a message queued for a run you stop, so you send them as they are or change them first.
+ * since, as pi does with a message queued for a run you stop, so you send them as they are or change them first. An
+ * ACP client has no such editor and waits for their answer, so there the session takes them as they are.
  */
 function restoreHeld(ctx: ExtensionContext): void {
 	const held = shared.held.splice(0);
 	if (held.length === 0) return;
+	if (servesAcp) {
+		shared.pi?.sendUserMessage(mergedHeld(held));
+		return;
+	}
 	if (held.some((message) => message.images?.length)) log("handoff", "the images of a held message were not restored");
 	const draft = ctx.ui.getEditorText();
 	ctx.ui.setEditorText([...held.map((message) => message.text), draft].filter(Boolean).join("\n\n"));
@@ -341,8 +368,8 @@ const ZERO_USAGE: AssistantMessage["usage"] = {
 async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: string): Promise<void> {
 	const asked = shared.next;
 	shared.next = undefined;
-	if (ctx.mode !== "tui") {
-		ctx.ui.notify("Only an agent in a terminal hands off.", "warning");
+	if (!attended(ctx)) {
+		ctx.ui.notify("Only a session you work in hands off.", "warning");
 		return;
 	}
 	if (shared.phase !== "idle") {
@@ -399,6 +426,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 		shared.phase = "turn";
 		shared.turnAborted = false;
 		shared.held = [];
+		for (const listener of startListeners) listener(source.id);
 		ctx.ui.setWorkingMessage("Handing off…");
 		pi.sendMessage<RequestDetails>(
 			{
@@ -434,7 +462,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 					: `The handoff failed: ${answer?.errorMessage ?? "the agent wrote no handoff"}`;
 			log("handoff", why);
 			ctx.ui.notify(`${why}; ${await goesOn()}.`, shared.turnAborted ? "info" : "warning");
-			ended(ctx);
+			ended(notHandedOff(), ctx);
 			shared.idle.settledAt = Date.now();
 			armIdle(ctx);
 			restoreHeld(ctx);
@@ -515,8 +543,8 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 					}
 				}
 				if (nextPi && nextPi.getThinkingLevel() !== thinking) nextPi.setThinkingLevel(thinking);
-				ended();
 				const held = shared.held.splice(0);
+				ended({ continued: true, goesOn: held.length > 0 || !!limit });
 				// The questions left for after the run are asked now, or after the run a held message or a limit starts.
 				if (!limit && held.length === 0) askWaiting(next);
 				// Stopped in the middle of the work, the continued session carries it on at once.
@@ -541,7 +569,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 		if (result.cancelled) {
 			log("handoff", "another extension kept the session, so it did not hand off");
 			ctx.ui.notify(`Another extension kept this session, so ${await goesOn()}.`, "warning");
-			ended(ctx);
+			ended(notHandedOff(), ctx);
 			restoreHeld(ctx);
 		}
 	} catch (error) {
@@ -554,7 +582,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 		// The paths above that end the handoff themselves leave it idle; any other, as an error, ends it here.
 		if (!switched && (shared.phase as Phase) !== "idle") {
 			const stays = shared.pi === pi && !shared.quitting;
-			ended(stays ? ctx : undefined);
+			ended(notHandedOff(stays), stays ? ctx : undefined);
 			if (stays) restoreHeld(ctx);
 		}
 	}
@@ -644,7 +672,8 @@ export function handoffs(pi: ExtensionAPI): void {
 		disarmIdle();
 		if (shared.phase !== "turn" && shared.phase !== "switching") return;
 		shared.held.push({ text: event.text, images: event.images });
-		if (ctx.hasUI) ctx.ui.notify("Your message goes to the continued session.", "info");
+		// An ACP client shows the message as sent, and gets its answer all the same.
+		if (ctx.hasUI && !servesAcp) ctx.ui.notify("Your message goes to the continued session.", "info");
 		return { action: "handled" };
 	});
 
@@ -673,7 +702,7 @@ export function handoffs(pi: ExtensionAPI): void {
 		if (shared.phase !== "idle") return;
 		shared.idle.settledAt = Date.now();
 		armIdle(ctx);
-		const due = !event.aborted && ctx.mode === "tui" && pastThreshold(ctx);
+		const due = !event.aborted && attended(ctx) && pastThreshold(ctx);
 		// Once pi has settled, on a clean stack, as /handoff replaces the session. A handoff due goes first, while the
 		// prompt cache is warm, and the questions after the run wait for the continued session.
 		setImmediate(() => {

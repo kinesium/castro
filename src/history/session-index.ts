@@ -12,7 +12,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { SessionDigest } from "./session-facts.ts";
 
 /** The shape of the index; another one is dropped and read again from the session files. */
-const SCHEMA = "2";
+const SCHEMA = "3";
 /** How long a write waits for another process's to end, as two agents' scans may meet. */
 const BUSY_TIMEOUT_MS = 30_000;
 /** SQLite's codes for a file that is damaged, or no database at all. */
@@ -101,6 +101,7 @@ export class SessionIndex {
 	readonly #size: StatementSync;
 	readonly #save: StatementSync;
 	readonly #recent: StatementSync;
+	readonly #all: StatementSync;
 	readonly #files: StatementSync;
 	readonly #forget: StatementSync;
 	readonly #dropEntries: StatementSync;
@@ -140,6 +141,9 @@ export class SessionIndex {
 			`SELECT file, id, project, active, digest FROM sessions
 			 WHERE project = ? AND something = 1 AND id IS NOT NULL AND id != ?
 			 ORDER BY active DESC LIMIT ?`,
+		);
+		this.#all = db.prepare(
+			"SELECT file, id, project, active, digest FROM sessions WHERE id IS NOT NULL AND project IS NOT NULL",
 		);
 		const scoped = `words MATCH :match AND s.id IS NOT NULL AND s.project IS NOT NULL
 			AND (:project IS NULL OR s.project = :project) AND s.id != :exclude AND (:file IS NULL OR s.file = :file)`;
@@ -273,6 +277,11 @@ export class SessionIndex {
 	recent(project: string, { exclude = "", limit }: { exclude?: string; limit: number }): IndexedSession[] {
 		const rows = this.#recent.all(project, exclude, limit) as unknown as SessionRowData[];
 		return rows.map(session);
+	}
+
+	/** Every session, whatever its project. */
+	all(): IndexedSession[] {
+		return (this.#all.all() as unknown as SessionRowData[]).map(session);
 	}
 
 	/** The sessions with entries that match, the one with the latest match first. */

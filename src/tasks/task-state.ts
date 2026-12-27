@@ -106,19 +106,20 @@ export interface Progress {
 	total: number;
 }
 
-const CHECKLIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]/;
+const CHECKLIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$/;
+
+/** The steps of the plan's checklist. */
+export function stepsOf(state: TaskState): { text: string; done: boolean }[] {
+	return (state.sections.plan ?? "").split("\n").flatMap((line) => {
+		const item = CHECKLIST_ITEM.exec(line);
+		return item ? [{ text: item[2] as string, done: item[1] !== " " }] : [];
+	});
+}
 
 /** How many steps of the plan's checklist are ticked. */
 export function progressOf(state: TaskState): Progress {
-	let done = 0;
-	let total = 0;
-	for (const line of (state.sections.plan ?? "").split("\n")) {
-		const item = CHECKLIST_ITEM.exec(line);
-		if (!item) continue;
-		total++;
-		if (item[1] !== " ") done++;
-	}
-	return { done, total };
+	const steps = stepsOf(state);
+	return { done: steps.filter((step) => step.done).length, total: steps.length };
 }
 
 /** A rough count of tokens, as pi estimates them: four characters each. */

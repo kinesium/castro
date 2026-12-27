@@ -1,11 +1,14 @@
 // The agent's ask tool (the spec's "Questions"): when a decision is yours, it asks up to four questions at once, each
 // with a few answers to pick from, in a form in place of the message box. You pick with a digit, answer in your own
-// words by typing, or add a note to an answer. Where Castro has no terminal of its own but someone can still be asked,
-// as over RPC, each question is a dialog of the client's, and where nobody can, the agent is told to choose itself.
+// words by typing, or add a note to an answer. An ACP client shows them in a form of its own. Where Castro has no
+// terminal of its own but someone can still be asked, as over RPC, each question is a dialog of the client's, and where
+// nobody can, the agent is told to choose itself.
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { Answer, Question } from "../tui/form.ts";
 import { answerText, FormView } from "../tui/form-view.ts";
+import { askClient } from "./acp-client.ts";
+import { servesAcp } from "./environment.ts";
 import type { AskDetails } from "./look/ask-part.ts";
 import { highlighted, look } from "./look/look.ts";
 import { askWithComponent, roomOverPage } from "./own-overlays.ts";
@@ -67,12 +70,39 @@ async function askInDialogs(
 	return answers;
 }
 
+/** What a set of questions asks, in one line. */
+const inOneLine = (questions: readonly Question[]) =>
+	questions.map((question) => question.asks.split("\n")[0]).join(" ");
+
+/** Asks the questions in the ACP client's form, or has the agent ask them in its answer where it has none. */
+async function askInClient(
+	ctx: ExtensionContext,
+	toolCallId: string,
+	questions: readonly Question[],
+	signal: AbortSignal | undefined,
+): Promise<Answer[] | undefined> {
+	const request = { ask: "questions" as const, toolCallId, questions: [...questions] };
+	const answer = await askClient(ctx, inOneLine(questions), request, signal);
+	if (answer && "inChat" in answer) {
+		throw new Error(
+			"The user's editor has no form for these questions. Ask them in your answer instead, with the answers to pick from, and end your turn there.",
+		);
+	}
+	if (!answer || !("answers" in answer)) return undefined;
+	return questions.map(({ name, asks }, index) => ({
+		name,
+		asks,
+		...(answer.answers[index] ?? { picked: [] }),
+		notes: [],
+	}));
+}
+
 function askInForm(
 	ctx: ExtensionContext,
 	questions: readonly Question[],
 	signal: AbortSignal | undefined,
 ): Promise<Answer[] | undefined> {
-	const asking = questions.map((question) => question.asks.split("\n")[0]).join(" ");
+	const asking = inOneLine(questions);
 	return askWithComponent(asking, () =>
 		ctx.ui.custom<Answer[] | undefined>(
 			(tui, _theme, _keybindings, done) => {
@@ -110,7 +140,7 @@ export function askTool(): ToolDefinition<typeof askParameters, AskDetails> {
 		],
 		parameters: askParameters,
 		executionMode: "sequential",
-		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+		async execute(toolCallId, params, signal, _onUpdate, ctx) {
 			const questions = params.questions.map(
 				({ name, question, options, several }): Question => ({
 					name,
@@ -123,6 +153,7 @@ export function askTool(): ToolDefinition<typeof askParameters, AskDetails> {
 				throw new Error("Nobody can answer in this run. Take what you would recommend, and say so in your answer.");
 			const turn = asking.then(() => {
 				if (signal?.aborted) return undefined;
+				if (servesAcp) return askInClient(ctx, toolCallId, questions, signal);
 				return ctx.mode === "tui" ? askInForm(ctx, questions, signal) : askInDialogs(ctx, questions, signal);
 			});
 			asking = turn.catch(() => undefined);

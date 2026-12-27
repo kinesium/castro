@@ -1,4 +1,14 @@
+import { ACP_VARIABLE } from "../acp/messages.ts";
 import { PROCESS_TITLE, recordRunningVersion } from "../setup/running.ts";
+
+/**
+ * The ACP client castro acp runs this castro for, by its name, such as Zed. It is taken out of the environment at once,
+ * so a castro the agent's commands run is not taken for one.
+ */
+export const acpClient = process.env[ACP_VARIABLE] || undefined;
+delete process.env[ACP_VARIABLE];
+/** Whether this castro runs a session of an ACP client's. */
+export const servesAcp = acpClient !== undefined;
 
 /**
  * The environment castro was started with, before Castro or pi changed any of it, taken as this module loads, which

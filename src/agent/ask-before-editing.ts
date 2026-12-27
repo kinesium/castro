@@ -2,8 +2,9 @@
 // the foot and kept in the session, as unfocused is, and off in every new session. While it is on, each edit and write of
 // the agent's is a proposed edit: a form shows what it changes, and you accept it, reject it with what you say to the
 // agent, or in Casterm open it in the editor and change it there, where what you leave is what you accept, in the form or
-// in the editor itself. The orchestrator and Casterm show the session waiting on you meanwhile, with the file as the
-// question, and the system prompt has the agent change files only with edit and write.
+// in the editor itself. In an ACP client, its own permission prompt asks you instead, with the change as its diff. The
+// orchestrator and Casterm show the session waiting on you meanwhile, with the file as the question, and the system
+// prompt has the agent change files only with edit and write.
 import {
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -14,8 +15,10 @@ import {
 import { castermPlace } from "../casterm/api.ts";
 import { log } from "../log.ts";
 import { type DiffLine, parseDiff } from "../tui/change.ts";
+import { askClient } from "./acp-client.ts";
 import { TOGGLE_ASK } from "./agent-keys.ts";
 import { carrySwitch } from "./carried-switches.ts";
+import { servesAcp } from "./environment.ts";
 import { diffText, type EditAnswer, type EditAsker, type ProposedEdit } from "./file-tools.ts";
 import { highlighted } from "./look/look.ts";
 import { askWithComponent, sheetHeight, sheetPaint } from "./own-overlays.ts";
@@ -34,6 +37,31 @@ export const ASK_GUIDELINE =
 
 /** Whether the session asks before editing. */
 let asking = false;
+const askListeners = new Set<() => void>();
+let runtime: ExtensionAPI | undefined;
+
+export function asksBeforeEditing(): boolean {
+	return asking;
+}
+
+/** Calls back as ask before editing turns on or off; returns how to stop. */
+export function onAskChange(listener: () => void): () => void {
+	askListeners.add(listener);
+	return () => askListeners.delete(listener);
+}
+
+/** Turns ask before editing on or off for the session, which keeps it. */
+export function setAskBeforeEditing(on: boolean, ctx: ExtensionContext): void {
+	asking = on;
+	runtime?.appendEntry(ASK_ENTRY, { on });
+	log("agent", on ? "the session asks before editing" : "the session no longer asks before editing");
+	if (ctx.mode === "tui") showStatus(ctx.ui);
+	for (const listener of askListeners) listener();
+}
+
+function showStatus(ui: ExtensionUIContext): void {
+	ui.setStatus(ASK_STATUS, asking ? "asks before editing" : undefined);
+}
 
 /** What a proposed edit's form asks. */
 function questionOf(edit: Pick<ProposedEdit, "tool" | "before" | "shown">): string {
@@ -145,9 +173,48 @@ async function propose(
 	}
 }
 
+/** Asks you about a proposed edit in the ACP client's permission prompt, until you answer it or the call stops. */
+async function proposeToClient(
+	ctx: ExtensionContext,
+	edit: ProposedEdit,
+	signal: AbortSignal | undefined,
+): Promise<EditAnswer> {
+	if (signal?.aborted) throw aborted();
+	log("agent", `asks you about its edit to ${edit.path}`);
+	const answer = await askClient(
+		ctx,
+		questionOf(edit),
+		{
+			ask: "edit",
+			toolCallId: edit.call,
+			path: edit.path,
+			before: edit.before ? diffText(edit.before) : null,
+			after: diffText(edit.after),
+		},
+		signal,
+	);
+	if (answer && "accepted" in answer) {
+		log("agent", `you accepted its edit to ${edit.path}`);
+		if (answer.always) setAskBeforeEditing(false, ctx);
+		return { accepted: edit.after };
+	}
+	if (answer && "rejected" in answer) {
+		log("agent", `you rejected its edit to ${edit.path}`);
+		return { rejected: answer.rejected };
+	}
+	if (!signal?.aborted) ctx.abort();
+	throw aborted();
+}
+
 /** What asks you about the agent's edits in a session while it asks before editing, or nothing while it does not. */
 export function editAsker(ctx: ExtensionContext): EditAsker | undefined {
 	if (!asking) return undefined;
+	if (servesAcp) {
+		return {
+			propose: (edit, signal) => proposeToClient(ctx, edit, signal),
+			tell: (message) => ctx.ui.notify(message, "warning"),
+		};
+	}
 	if (ctx.mode !== "tui") {
 		return {
 			propose: async (edit) => {
@@ -167,13 +234,8 @@ export function editAsker(ctx: ExtensionContext): EditAsker | undefined {
 export function askBeforeEditing(pi: ExtensionAPI): void {
 	let ui: ExtensionUIContext | undefined;
 
-	const showStatus = () => ui?.setStatus(ASK_STATUS, asking ? "asks before editing" : undefined);
-
 	const turn = (on: boolean, ctx: ExtensionContext) => {
-		asking = on;
-		pi.appendEntry(ASK_ENTRY, { on });
-		log("agent", on ? "the session asks before editing" : "the session no longer asks before editing");
-		showStatus();
+		setAskBeforeEditing(on, ctx);
 		ctx.ui.notify(
 			on
 				? "Ask before editing is on: each edit and write of the agent's waits for your answer"
@@ -203,6 +265,7 @@ export function askBeforeEditing(pi: ExtensionAPI): void {
 	carrySwitch(ASK_ENTRY, () => (asking ? { on: true } : undefined));
 
 	pi.on("session_start", (_event, ctx) => {
+		runtime = pi;
 		ui = ctx.mode === "tui" ? ctx.ui : undefined;
 		asking = false;
 		for (const entry of ctx.sessionManager.getEntries()) {
@@ -210,12 +273,13 @@ export function askBeforeEditing(pi: ExtensionAPI): void {
 				asking = (entry.data as { on?: boolean } | undefined)?.on === true;
 			}
 		}
-		showStatus();
+		if (ui) showStatus(ui);
 	});
 
 	pi.on("session_shutdown", (event) => {
 		ui?.setStatus(ASK_STATUS, undefined);
 		ui = undefined;
+		if (runtime === pi) runtime = undefined;
 		if (event.reason === "quit") deleteProposedEditFiles();
 	});
 

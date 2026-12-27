@@ -1,4 +1,4 @@
-// The agent's open session (ADR-0023): in pi's interactive mode, in any terminal, the agent publishes a
+// The agent's open session (ADR-0023): where you work in it, in any terminal or in an ACP client, the agent publishes a
 // record of its session, with its state, and takes the orchestrator's commands on a socket of its own: stop its run,
 // or send it a message. The record and the socket live at module level, since pi rebuilds the extension runtime on
 // /reload and when it replaces the session, and each runtime takes them over; they go when the agent quits.
@@ -25,7 +25,9 @@ import {
 import { ensureSocketDir } from "../socket-paths.ts";
 import { workspaceRoot } from "../workspace.ts";
 import { dismissDialog } from "./agent-tui.ts";
+import { attended } from "./attended.ts";
 import { backgroundCommands } from "./background-tools.ts";
+import { acpClient, servesAcp } from "./environment.ts";
 import { isOwnOverlay, promptQuestion } from "./own-overlays.ts";
 import { sessionModel } from "./routed-model.ts";
 import { describeToolCall, oneLine, SessionStateTracker } from "./session-state.ts";
@@ -242,10 +244,10 @@ async function listen(socket: string): Promise<Server | undefined> {
 
 let watchingExit = false;
 
-/** Publishes the agent's open session while it runs in pi's interactive mode. */
+/** Publishes the agent's open session while you work in it. */
 export function openSession(pi: ExtensionAPI): void {
 	pi.on("session_start", (_event, ctx) => {
-		if (ctx.mode !== "tui") return;
+		if (!attended(ctx)) return;
 		shared.runtime = { pi, ctx };
 		tracker.started(ctx.isIdle());
 		const title = sessionTitle(ctx);
@@ -272,9 +274,11 @@ export function openSession(pi: ExtensionAPI): void {
 			pid: process.pid,
 			started: now,
 			castro: thisBuild(),
-			restarts: true,
+			// An ACP client starts its agents itself.
+			restarts: !servesAcp,
 			socket: paths.socket,
 			casterm: castermPlace(),
+			client: acpClient,
 			...changes,
 			context: contextOf(ctx),
 			...tracker.current,

@@ -45,9 +45,11 @@ export class CastroSandbox {
 	/** Castro's settings folder for pi, under the throwaway home. */
 	readonly agentDir: string;
 	readonly env: Record<string, string>;
+	readonly castroPackage: string;
 	readonly #launcher: string;
 
 	constructor(castroPackage: string) {
+		this.castroPackage = castroPackage;
 		this.#launcher = join(castroPackage, "bin", "castro.js");
 		this.root = throwawayFolder("s");
 		this.home = join(this.root, "home");

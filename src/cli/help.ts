@@ -17,6 +17,7 @@ const CASTRO_COMMANDS: readonly [string, string][] = [
 		"Search what this project's sessions said and ran, or with --all every project's, and how to resume each",
 	],
 	["idea [--general] [<text>]", "Note an idea for this project, or for none; without text, write it in the editor"],
+	["acp [options]", "Serve Zed, a JetBrains IDE or another ACP client, which starts it; options go to its sessions"],
 	["doctor", "Check pi's search tools and the session history, and fix what drifted"],
 ];
 
@@ -31,7 +32,7 @@ export function castroHelp(text: string): string | undefined {
 	);
 	return text
 		.replace(line, castroLines.join("\n"))
-		.replace(PI_COMMAND_HELP_LINE, "$1update/rollback/import/sessions/history/idea/doctor/");
+		.replace(PI_COMMAND_HELP_LINE, "$1update/rollback/import/sessions/history/idea/acp/doctor/");
 }
 
 /** Rewrites pi's help as pi prints it, for the rest of this process, which pi ends once its help is printed. */

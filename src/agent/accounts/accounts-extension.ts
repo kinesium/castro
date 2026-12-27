@@ -14,6 +14,7 @@ import { startedWithModel } from "../restart.ts";
 import { isVirtualModel, type Model } from "../routed-model.ts";
 import { accountCommand, loginCommand, logoutCommand } from "./account-commands.ts";
 import { type AccountEntry, AccountsState } from "./accounts-state.ts";
+import { offerModels } from "./client-models.ts";
 import { setKnownAccounts } from "./known-accounts.ts";
 import { limitPrompt } from "./limit-prompt.ts";
 import {
@@ -249,6 +250,8 @@ export async function accountsExtension(pi: ExtensionAPI): Promise<void> {
 			await settle(ctx, false);
 		},
 	};
+
+	offerModels(runtime);
 
 	pi.on("session_start", async (event, ctx) => {
 		// Taken over first, so a /login you send while the session still starts is Castro's, which waits for it.
