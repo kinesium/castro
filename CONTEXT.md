@@ -16,10 +16,6 @@ The terminal app made for Castro, in a repository of its own, which also runs an
 Castro runs in any terminal, and has in Casterm what takes an editor or panes.
 _Avoid_: the terminal (on its own), the IDE
 
-**ACP mode**:
-Castro run by an ACP client with `castro acp`, which draws the conversation itself; Castro's views that ACP cannot carry stay in its terminal interface.
-_Avoid_: headless mode, server mode
-
 **Project**:
 One codebase, identified by its repository, which may be checked out as several workspaces.
 _Avoid_: repo, codebase

@@ -515,12 +515,10 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 ## Build plan
 
 Each phase is built whole and ends with its tests passing.
-Built are the `castro` command on a pinned pi with import, releases and the look; continuity, which is tasks, briefings, handoffs, lessons and history; accounts per project, checkpoints, review and ask before editing; and Castro in Casterm but for ACP mode.
+Built are the `castro` command on a pinned pi with import, releases and the look; continuity, which is tasks, briefings, handoffs, lessons and history; accounts per project, checkpoints, review and ask before editing; and Castro in Casterm.
 The editor, the keymap, running and debugging were built too, and went to Casterm ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
-
-### Phase 5: Castro in Casterm
-
-What is left is ACP mode, `castro acp`: the same harness for Zed, JetBrains IDEs and other ACP clients, with tasks as the client's plan, commands as its commands, questions as its forms, and sessions it can list and resume.
+So was `castro acp`, for Zed, JetBrains' IDEs and other clients of the Agent Client Protocol, which is left out: the work is done in Casterm, where Castro has its own screen.
+It is kept on the branch `acp`, for when Casterm or another client is to draw the conversation itself.
 
 ### Phase 6: accounts and usage
 
