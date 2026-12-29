@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { writeFileAtomically } from "../atomic-write.ts";
 import { runningFrom } from "../processes.ts";
-import { projectsDir } from "../workspace.ts";
+import { projectDirs } from "../workspace.ts";
 import type { InstallLayout } from "./install-layout.ts";
 
 /** What marks the line they added to WezTerm's configuration. */
@@ -112,12 +112,11 @@ export function removeWhatEarlierVersionsKept(layout: InstallLayout): string | u
 	const list = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
 	if (list(layout.versionsDir).some((build) => list(join(layout.versionsDir, build)).includes("neovim"))) return;
 	const castro = dirname(layout.root);
-	const projects = projectsDir(layout.home);
 	const setAside = join(castro, "set-aside");
 	const unsaved = list(setAside).length > 0;
 	const kept = [
 		...KEPT.map((name) => join(castro, name)),
-		...list(projects).flatMap((project) => KEPT_BY_PROJECT.map((name) => join(projects, project, name))),
+		...projectDirs(layout.home).flatMap((project) => KEPT_BY_PROJECT.map((name) => join(project, name))),
 		...(unsaved ? [] : [setAside]),
 	].filter((path) => existsSync(path));
 	if (kept.length === 0 || kept.some(runningFrom())) return;

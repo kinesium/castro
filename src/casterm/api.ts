@@ -1,4 +1,4 @@
-// Casterm's socket (https://github.com/todor-jovanovski/casterm): one JSON request a line, answered by its id. Castro
+// Casterm's socket (https://github.com/kinesium/casterm): one JSON request a line, answered by its id. Castro
 // asks it what the terminal gives an agent: to show its state, open files and sessions, and go to a pane.
 import { connect } from "node:net";
 

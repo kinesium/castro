@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -45,6 +45,19 @@ describe("the scan of pi's session files", () => {
 		expect(recent(home, "/projects/shop").map((session) => session.id)).toEqual(["b", "a"]);
 		expect(recent(home, "/projects/shop", "b").map((session) => session.id)).toEqual(["a"]);
 		expect(recent(home, "/projects/blog")[0]?.digest.facts.files).toEqual(["/w/blog/d.ts"]);
+	});
+
+	it("keeps a project's sessions with it as its folder is carried over", async () => {
+		const { home, sessionsDir, dir } = setup();
+		const before = join(home, "before");
+		const after = join(home, "after");
+		mkdirSync(before);
+		writeFileSync(join(dir, "a.jsonl"), header("a", "/w/shop", 0) + edit("e1", "/w/shop/a.ts", 1));
+		await scanSessions({ home, sessionsDir, projectOf: () => before });
+		renameSync(before, after);
+		symlinkSync("after", before);
+		await scanSessions({ home, sessionsDir, projectOf: () => after });
+		expect(recent(home, after).map((session) => session.id)).toEqual(["a"]);
 	});
 
 	it("reads only what a file gained, and a line pi is still writing once it is whole", async () => {

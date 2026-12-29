@@ -14,7 +14,7 @@ const bundle = JSON.parse(readFileSync(join(FIXTURES, "gh-2.106.0.sigstore.json"
 const trustedRoot = TrustedRoot.fromJSON(JSON.parse(readFileSync(join(FIXTURES, "trusted-root.json"), "utf8")));
 
 const expected: ExpectedProvenance = {
-	repository: "cli/cli",
+	repositoryId: 212613049,
 	workflow: ".github/workflows/deployment.yml",
 	ref: "refs/heads/trunk",
 	subject: {
@@ -40,12 +40,14 @@ describe("a release's build provenance", () => {
 			),
 		).toThrow("The attestation does not attest castro-0.2.0.tar.gz");
 		for (const other of [
-			{ repository: "todor-jovanovski/castro" },
+			{ repositoryId: 1480700538 },
 			{ workflow: ".github/workflows/release.yml" },
+			{ workflow: ".github/workflows/deployment" },
 			{ ref: "refs/tags/v2.106.0" },
+			{ ref: "refs/heads/trun" },
 		]) {
 			expect(() => verifyProvenance(bundle, { ...expected, ...other }, trustedRoot)).toThrow(
-				/^The attestation does not verify as signed by https:\/\/github\.com\//,
+				/^The attestation does not verify as signed by \.github\/workflows\//,
 			);
 		}
 	});

@@ -49,7 +49,14 @@ import {
 	taskNameProblem,
 	withItem,
 } from "../tasks/tasks.ts";
-import { ensureProjectDir, folderOnly, rememberProject, type Workspace, workspaceOf } from "../workspace.ts";
+import {
+	ensureProjectDir,
+	folderOnly,
+	rememberProject,
+	type Workspace,
+	whereItIsNow,
+	workspaceOf,
+} from "../workspace.ts";
 import { type BranchSwitch, BranchWatch } from "./branch-watch.ts";
 import { setSessionTask } from "./open-session.ts";
 import { onUserCommand } from "./user-commands.ts";
@@ -231,7 +238,7 @@ class TaskSession {
 		}
 		if (recorded) {
 			if (!recorded.id) return { record: false };
-			const task = findTask(recorded.project ?? project, recorded.id);
+			const task = findTask(recorded.project ? whereItIsNow(recorded.project) : project, recorded.id);
 			if (!task) return { record: true, said: `The task ${recorded.name ?? ""} this session worked on is gone` };
 			if (task.status === "finished") return { record: true };
 			return { task, record: false };

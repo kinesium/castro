@@ -11,7 +11,8 @@ We chose this because a release's files are then only ever read by the code that
 These stay as they are, since every installed version from this one on reads them:
 
 - GitHub's `releases/latest` redirect names the newest release, and each release has `castro-<version>.tar.gz` and its provenance, `castro-<version>.tar.gz.sigstore.json`.
-- The provenance is signed by `.github/workflows/release.yml` in `todor-jovanovski/castro`, for the release's tag, as the installed version's `castro.releases` names them; moving the repository or renaming the workflow needs a release that accepts both names first ([ADR-0021](0021-releases-built-by-ci-upgrades-merged-by-tests.md)).
+- The provenance is signed by `.github/workflows/release.yml` for the release's tag, in the repository GitHub knows by the id 1480700538, as the installed version's `castro.releases` names them; renaming the workflow needs a release that accepts both names first ([ADR-0021](0021-releases-built-by-ci-upgrades-merged-by-tests.md)).
+  The repository's name and owner may change, since its id does not and GitHub leads on from its earlier names; versions up to 0.10.0 know it by its first name alone.
 - The package extracts to a `castro` folder whose `package.json` has `"name": "castro"`, `castro.build`, the release's version for a release, and `castro.node`, the Node it runs on: its `version` and, for each Mac, `downloads.<darwin-arm64|darwin-x64>` with Node's own `file` name and its `sha256`.
 - `node bin/castro.js update --self --from <that folder> [--force]`, on that Node, installs the package and makes it current, saying what it does as it goes, and exits with 0 once it has and with another status when it could not.
 
@@ -25,7 +26,8 @@ These stay as they are, since every installed version from this one on reads the
 ## Consequences
 
 - CI checks on every build that its package keeps what is listed above, that the newest release updates to it, and that it updates to the newest release, which installs itself.
-- Versions up to 0.6.0 install a release with their own installer, so a release they cannot read needs `install.sh`: 0.5.0 cannot install 0.6.0 or later, and 0.6.0 none from after 0.9.1, which bring no Neovim ([ADR-0030](0030-castro-is-the-harness-alone.md)).
+- Versions up to 0.10.0 find no release and accept none since the repository moved from `todor-jovanovski/castro` to `kinesium/castro` in December 2026, so they need `install.sh` once.
+- Versions up to 0.6.0 install a release with their own installer, so a release they cannot read needs `install.sh` too: 0.5.0 cannot install 0.6.0 or later, and 0.6.0 none from after 0.9.1, which bring no Neovim ([ADR-0030](0030-castro-is-the-harness-alone.md)).
 - Running `install.sh` again repairs an install, or updates one `castro update` cannot.
 - A self-install costs nothing more when the release's Node is installed already; otherwise it is downloaded once into a temporary folder, from which the release's installer installs it.
 - A release's installer runs with the environment `castro` was started with, so what Castro sets for its own process does not leak into it.

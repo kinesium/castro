@@ -11,7 +11,11 @@ import type { ReleaseSource } from "./castro-package.ts";
 import { downloadRelease, latestRelease } from "./releases.ts";
 import { NODE, PLATFORMS, type Runtime, type RuntimePin } from "./runtimes.ts";
 
-const source: ReleaseSource = { repository: "todor-jovanovski/castro", workflow: ".github/workflows/release.yml" };
+const source: ReleaseSource = {
+	repository: "kinesium/castro",
+	repositoryId: 1480700538,
+	workflow: ".github/workflows/release.yml",
+};
 
 let root: string;
 let server: ReleasesServer | undefined;
@@ -61,7 +65,22 @@ describe("the newest release", () => {
 	it("is the tag GitHub's releases/latest redirects to", async () => {
 		server = await startReleasesServer({ repository: source.repository, latestTag: "v0.3.1" });
 		expect(await latestRelease(source, { env: env() })).toEqual({ tag: "v0.3.1", version: "0.3.1" });
-		expect(server.requests).toEqual(["/todor-jovanovski/castro/releases/latest"]);
+		expect(server.requests).toEqual(["/kinesium/castro/releases/latest"]);
+	});
+
+	it("is found from the names the repository had before, which GitHub leads on from", async () => {
+		server = await startReleasesServer({
+			repository: source.repository,
+			latestTag: "v0.3.1",
+			earlierNames: ["first/castro", "second/castro"],
+		});
+		const earlier = { ...source, repository: "first/castro" };
+		expect(await latestRelease(earlier, { env: env() })).toEqual({ tag: "v0.3.1", version: "0.3.1" });
+		expect(server.requests).toEqual([
+			"/first/castro/releases/latest",
+			"/second/castro/releases/latest",
+			"/kinesium/castro/releases/latest",
+		]);
 	});
 
 	it("is none while the repository has no release", async () => {
@@ -85,16 +104,14 @@ describe("the newest release", () => {
 		await server.close();
 		server = await startReleasesServer({ repository: source.repository, latestTag: "v0.3.1", failing: 3 });
 		await expect(latestRelease(source, { env: env(), retryDelaysMs: [0, 0] })).rejects.toThrow(
-			"GitHub answered 503 for the newest release of todor-jovanovski/castro",
+			"GitHub answered 503 for the newest release of kinesium/castro",
 		);
 		expect(server.requests).toHaveLength(3);
 	});
 
 	it("fails for a repository GitHub does not show, and a tag that names no version", async () => {
 		server = await startReleasesServer({ repository: "someone/else", latestTag: "v1.0.0" });
-		await expect(latestRelease(source, { env: env() })).rejects.toThrow(
-			"GitHub shows no releases of todor-jovanovski/castro",
-		);
+		await expect(latestRelease(source, { env: env() })).rejects.toThrow("GitHub shows no releases of kinesium/castro");
 		await server.close();
 		server = await startReleasesServer({ repository: source.repository, latestTag: "nightly" });
 		await expect(latestRelease(source, { env: env() })).rejects.toThrow("is nightly, which names no version");
@@ -120,7 +137,7 @@ describe("downloading a release", () => {
 				[
 					{ bundle: 1 },
 					{
-						repository: "todor-jovanovski/castro",
+						repositoryId: 1480700538,
 						workflow: ".github/workflows/release.yml",
 						ref: "refs/tags/v0.3.1",
 						subject: { name: "castro-0.3.1.tar.gz", sha256 },

@@ -16,6 +16,12 @@ import type { CastroSandbox } from "../support/sandbox.ts";
 const castroPackage = inject("castroPackage");
 const repository = join(import.meta.dirname, "..", "..");
 
+/** Where Castro's releases are; GitHub's id of the repository stays as it is renamed or moved. */
+const RELEASES = {
+	repository: "kinesium/castro",
+	repositoryId: 1480700538,
+	workflow: ".github/workflows/release.yml",
+};
 /** How long one install may take, a release's downloads among it, on a busy Intel Mac. */
 const INSTALL_MS = 600_000;
 
@@ -42,10 +48,7 @@ describe("castro update across versions", () => {
 			});
 		}
 		// Installed versions check a release's provenance against the repository and workflow they name themselves.
-		expect(manifest.castro?.releases).toEqual({
-			repository: "todor-jovanovski/castro",
-			workflow: ".github/workflows/release.yml",
-		});
+		expect(manifest.castro?.releases).toEqual(RELEASES);
 		expect(existsSync(join(repository, ".github", "workflows", "release.yml"))).toBe(true);
 		expect(existsSync(join(castroPackage, "bin", "castro.js"))).toBe(true);
 		const help = spawnSync(process.execPath, [join(castroPackage, "bin", "castro.js"), "update", "--help"], {
@@ -85,13 +88,12 @@ describe("castro update across versions", () => {
 
 /** Keeps the runtimes of Castro's newest release beside this package's, for its installer to take; returns its version. */
 async function keepNewestRelease(): Promise<string> {
-	const source = { repository: "todor-jovanovski/castro", workflow: ".github/workflows/release.yml" };
-	const newest = await latestRelease(source);
+	const newest = await latestRelease(RELEASES);
 	if (!newest) throw new Error("Castro has no release to update to");
 	const trust = mkdtempSync(join(tmpdir(), "castro-sigstore-"));
 	try {
 		const trustedRoot = await getTrustedRoot({ cachePath: trust });
-		const downloaded = await downloadRelease(source, newest, (bundle, expected) =>
+		const downloaded = await downloadRelease(RELEASES, newest, (bundle, expected) =>
 			verifyProvenance(bundle, expected, trustedRoot),
 		);
 		try {

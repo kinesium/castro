@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Keep it short and in your own words; [CONTRIBUTING.md](https://github.com/todor-jovanovski/castro/blob/main/CONTRIBUTING.md) says why.
-        Report a vulnerability privately instead, as [SECURITY.md](https://github.com/todor-jovanovski/castro/blob/main/SECURITY.md) describes.
+        Keep it short and in your own words; [CONTRIBUTING.md](https://github.com/kinesium/castro/blob/main/CONTRIBUTING.md) says why.
+        Report a vulnerability privately instead, as [SECURITY.md](https://github.com/kinesium/castro/blob/main/SECURITY.md) describes.
   - type: textarea
     id: what-happened
     attributes:

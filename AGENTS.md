@@ -26,5 +26,5 @@ Shipping comes first: a whole feature, working end to end and in use, before any
 - Each step goes to GitHub on a branch of its own, with a pull request that merges itself once CI passes, so `main` only holds what passed CI; never push to `main` itself.
   Pull requests merge with a merge commit, which keeps the branch's commits (`gh pr merge --auto --merge`); the repository allows no squash or rebase merges.
 - Never release, merge by hand or change the GitHub repository's settings; those are the user's calls.
-- Castro is the harness and its workflow alone ([ADR-0030](docs/adr/0030-castro-is-the-harness-alone.md)): what shows or edits code, or runs and debugs apps, is Casterm's, in [its own repository](https://github.com/todor-jovanovski/casterm).
+- Castro is the harness and its workflow alone ([ADR-0030](docs/adr/0030-castro-is-the-harness-alone.md)): what shows or edits code, or runs and debugs apps, is Casterm's, in [its own repository](https://github.com/kinesium/casterm).
 - Tests and experiments never touch the user's `~/.castro` or their open Casterm: they run under a throwaway home, against a stand-in for Casterm's socket.
