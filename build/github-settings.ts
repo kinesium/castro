@@ -15,7 +15,7 @@
 //     with push protection, CodeQL's default setup, and immutable releases, whose files cannot change once published.
 import { spawnSync } from "node:child_process";
 
-const REPOSITORY = "todor-jovanovski/castro";
+const REPOSITORY = "kinesium/castro";
 /** GitHub's id of the GitHub Actions app, whose check runs the rules require. */
 const GITHUB_ACTIONS_APP = 15368;
 /** GitHub's id of the repository's admin role, which may bypass the rules. */

@@ -23,7 +23,7 @@ function release(sandbox: CastroSandbox, sha256?: string): string {
 		script,
 		installScript({
 			version: pkg.version,
-			releaseUrl: "https://github.com/todor-jovanovski/castro/releases/tag/test",
+			releaseUrl: "https://github.com/kinesium/castro/releases/tag/test",
 			packageUrl: pathToFileURL(packageFile).href,
 			packageSha256: sha256 ?? packageSha256,
 			node: pkg.node,

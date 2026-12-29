@@ -10,7 +10,7 @@ The agent keeps short- and long-term memory, renews its context before it bloats
 Its work is easy to review and to undo, providers and subscriptions are easy to switch, and usage is visible per provider.
 An orchestrator oversees and manages every open session, in a terminal UI of Castro's own.
 
-Castro runs in any terminal, and best in [Casterm](https://github.com/todor-jovanovski/casterm), the terminal app made for it ([ADR-0027](adr/0027-castro-is-the-workflow-and-casterm-its-terminal.md)): there the agent asks the editor's language servers, your messages say where you are in the editor, reviews and proposed edits open beside the agent, and the orchestrator goes to any session.
+Castro runs in any terminal, and best in [Casterm](https://github.com/kinesium/casterm), the terminal app made for it ([ADR-0027](adr/0027-castro-is-the-workflow-and-casterm-its-terminal.md)): there the agent asks the editor's language servers, your messages say where you are in the editor, reviews and proposed edits open beside the agent, and the orchestrator goes to any session.
 What shows or edits code, or runs and debugs apps, is Casterm's, for every agent in it, and never Castro's ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
 
 All of its user's work goes through Castro, so it aims for a seamless experience and broad support for the providers, project types and setups developers use, and never settles for the quickest solution where a thorough one exists.
@@ -66,13 +66,14 @@ The folders of a major version no installed version runs any more are removed: y
   It checks the download against its provenance, which must verify against Sigstore's trust root and say that Castro's release workflow built that very file from that tag in Castro's repository, and installs nothing that fails.
   It then has the release install itself: it runs the release's own installer on the release's own Node, which installs the release and what it runs, and Castro's log says what each did ([ADR-0026](adr/0026-each-release-installs-itself.md)).
   A release's files are so only ever read by the code that came with them, and what an installed version relies on in a newer release is the short list in that ADR, which CI checks on every build, by updating the build to the newest release and back.
-  Versions up to 0.6.0 install a release with their own installer, which finds no Neovim in one from after 0.9.1 and refuses it; `install.sh` updates them.
+  It knows its repository by GitHub's id of it, which stays when the repository is renamed or moves to another owner, and follows GitHub from an earlier name to the one it has now.
+  Versions up to 0.10.0 know only the name the repository had before December 2026, so `install.sh` updates them.
   Asking GitHub for the newest release and downloading a release and what it runs wait up to 30 seconds for a connection to open, and try again on a dropped connection or a server error, four times in all, as `install.sh`'s curl does.
   It reads GitHub's release pages rather than its API, whose hourly limit for requests without a token is shared by everyone behind one address and often used up, so it needs no token.
 - An agent starting in your terminal checks for a newer release at most once a day, in the background so the start never waits, and says so: `Castro 0.3.0 is out; castro update installs it.`
   Castro's log says what each check found.
   pi's offline mode and `PI_SKIP_VERSION_CHECK`, pi's own switch for its notice, turn the check off.
-- `curl -fsSL https://github.com/todor-jovanovski/castro/releases/latest/download/install.sh | sh` installs Castro on a Mac that has none.
+- `curl -fsSL https://github.com/kinesium/castro/releases/latest/download/install.sh | sh` installs Castro on a Mac that has none.
   It downloads the release and Castro's Node, checks both against SHA-256 hashes written into the script when the release was made, and installs the release as `castro update --from` does, which links `castro` into `~/.local/bin`.
   Running it again repairs an install, or updates one that `castro update` cannot.
 - Versions up to 0.9 brought an editor, keys and a herdr plugin of Castro's ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
@@ -139,7 +140,7 @@ The folders of a major version no installed version runs any more are removed: y
   A task keeps its state in `tasks/<name>/task.md` there, each idea is a file of its own in `ideas`, and each of the project's own lessons, proposed or accepted, is a file of its own in `lessons`.
   An origin URL is compared without its scheme, user, `.git` suffix or letter case, so `git@github.com:org/repo.git` and `https://github.com/org/repo` are one project.
   A project is identified by its repository's origin URL, or by its main checkout's path when it has no remote, so all of its worktrees share one folder; a folder outside git is a project of its own.
-  A project identified by its path that gains an origin carries its folder over to its new identity, so its tasks and ideas stay with it.
+  A project whose origin is added or changed, as when its repository moves to another owner, carries its folder over to its new identity, so its tasks, ideas and sessions stay with it, and a link stays where the folder was for whatever still names it so.
 - Checkpoints are git objects in the project's own repository, under `refs/castro/`, which no branch or stash uses and `git push` never sends.
   A task's are kept while it is open and for 30 days after it finishes, and those of a session without a task for 30 days after its last turn.
 

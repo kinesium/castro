@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "A coding agent for the terminal, built on pi, with tasks, handoffs, lessons, checkpoints and review around it",
 	"license": "MIT",
-	"homepage": "https://github.com/todor-jovanovski/castro#readme",
+	"homepage": "https://github.com/kinesium/castro#readme",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/todor-jovanovski/castro.git"
+		"url": "git+https://github.com/kinesium/castro.git"
 	},
 	"bugs": {
-		"url": "https://github.com/todor-jovanovski/castro/issues"
+		"url": "https://github.com/kinesium/castro/issues"
 	},
 	"type": "module",
 	"engines": {

@@ -6,7 +6,7 @@ Nothing it shows can be more than a grid of characters, an agent outside herdr h
 The work is now split over two repositories.
 
 - **Castro** is the agent workflow: pi with Castro's extensions, its memory, tasks, handoffs, lessons, history, accounts and usage, the orchestrator, checkpoints and review.
-- **[Casterm](https://github.com/todor-jovanovski/casterm)** is a native terminal app: sessions, tabs and panes that outlive the window, an editor with language servers, git, a browser, a board, notes, a canvas, running and debugging, and remote control.
+- **[Casterm](https://github.com/kinesium/casterm)** is a native terminal app: sessions, tabs and panes that outlive the window, an editor with language servers, git, a browser, a board, notes, a canvas, running and debugging, and remote control.
   It runs any agent's command line, and is made to work best with Castro.
 
 Castro reaches Casterm through its socket, whose requests are also Casterm's command line and MCP tools, so what Castro uses is what every other agent can use.
@@ -15,7 +15,7 @@ What Castro does only there is in `src/casterm`, and none of it starts elsewhere
 ## Considered Options
 
 - Tern as the environment, with an adapter and a plugin, as this decision first said: it has most of what is wanted, but it is another team's product, made for another harness, and what Castro needs of it would wait on them.
-- Building Casterm on Tern's libraries, or on a web view: see [Casterm's architecture](https://github.com/todor-jovanovski/casterm/blob/main/docs/architecture.md), which chose GPUI and Ghostty's engine.
+- Building Casterm on Tern's libraries, or on a web view: see [Casterm's architecture](https://github.com/kinesium/casterm/blob/main/docs/architecture.md), which chose GPUI and Ghostty's engine.
 - One repository for both: the terminal is written in Rust and useful without Castro, and each would run the other's checks and wait for the other's releases.
 
 ## Consequences

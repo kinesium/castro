@@ -2,7 +2,7 @@
 
 A coding agent for the terminal, built on [pi](https://github.com/earendil-works/pi), with the workflow around it that long work needs: tasks that carry across sessions, handoffs before the context bloats, lessons, history, checkpoints and review, several accounts, and one overview of every open session.
 
-It runs in any terminal, and is at home in [Casterm](https://github.com/todor-jovanovski/casterm), the terminal app made for it, whose editor, language servers and panes it uses.
+It runs in any terminal, and is at home in [Casterm](https://github.com/kinesium/casterm), the terminal app made for it, whose editor, language servers and panes it uses.
 
 Castro is in daily use, and until it has a stable version, anything may change between releases.
 
@@ -11,11 +11,11 @@ Castro is in daily use, and until it has a stable version, anything may change b
 Castro runs on macOS, on Apple silicon and Intel, and needs Xcode's Command Line Tools (`xcode-select --install`).
 
 ```sh
-curl -fsSL https://github.com/todor-jovanovski/castro/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/kinesium/castro/releases/latest/download/install.sh | sh
 ```
 
 The script downloads the newest release and the Node it runs on, checks both against the SHA-256 hashes written into it when the release was made, and installs Castro into `~/.castro`, with `castro` linked into `~/.local/bin`.
-Running it again repairs an install, or updates one that `castro update` cannot, as 0.6.0 and older.
+Running it again repairs an install, or updates one that `castro update` cannot, as 0.10.0 and older, which look for Castro at its earlier address.
 Castro brings its own pi, Node, ripgrep and fd, and never uses the ones on your `PATH`.
 
 `castro update` installs the newest release once its build provenance verifies, and `castro rollback` returns to the version before.

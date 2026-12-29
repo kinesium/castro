@@ -30,7 +30,7 @@ interface Pull extends QueuedPullRequest {
 const check = (bucket: string, completedMinutesAgo = 5, run = "100"): Check => ({
 	name: `check (${bucket})`,
 	bucket,
-	link: `https://github.com/todor-jovanovski/castro/actions/runs/${run}/job/1`,
+	link: `https://github.com/kinesium/castro/actions/runs/${run}/job/1`,
 	completedAt: bucket === "pending" ? "0001-01-01T00:00:00Z" : minutesAgo(completedMinutesAgo),
 });
 
