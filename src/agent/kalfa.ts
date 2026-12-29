@@ -258,6 +258,8 @@ export function kalfaInterface(pi: ExtensionAPI, isHeld: () => boolean): void {
 	// Your own /compact, and pi's in a session without a task; a handoff, and the safety net of a session with one, have
 	// their own (src/agent/handoff.ts).
 	pi.on("session_before_compact", async (event, ctx) => {
+		// The run may have started its task a moment ago.
+		await taskSession.known();
 		if (event.reason !== "manual" && taskSession.current()) return;
 		const { context } = await kalfaSession.raise(ctx, {
 			event: "compact.before",

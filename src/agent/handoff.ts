@@ -695,6 +695,7 @@ export function handoffs(pi: ExtensionAPI): void {
 	// own; without a task pi writes one (src/agent/kalfa.ts).
 	pi.on("session_before_compact", async (event, ctx) => {
 		if (event.reason === "manual") return;
+		await taskSession.known();
 		const task = taskSession.current();
 		if (!task) return;
 		const brief = await taskBrief(task.id, taskSession.run()).catch((error: Error) => {
