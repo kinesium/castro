@@ -103,6 +103,8 @@ export class SessionIndex {
 	readonly #recent: StatementSync;
 	readonly #files: StatementSync;
 	readonly #forget: StatementSync;
+	readonly #projects: StatementSync;
+	readonly #moveProject: StatementSync;
 	readonly #dropEntries: StatementSync;
 	readonly #dropWords: StatementSync;
 	readonly #noWords: StatementSync;
@@ -127,6 +129,8 @@ export class SessionIndex {
 		);
 		this.#files = db.prepare("SELECT file FROM sessions");
 		this.#forget = db.prepare("DELETE FROM sessions WHERE file = ?");
+		this.#projects = db.prepare("SELECT DISTINCT project FROM sessions WHERE project IS NOT NULL");
+		this.#moveProject = db.prepare("UPDATE sessions SET project = ? WHERE project = ?");
 		this.#dropWords = db.prepare(
 			"DELETE FROM words WHERE rowid IN (SELECT num FROM entries WHERE session = (SELECT num FROM sessions WHERE file = ?))",
 		);
@@ -267,6 +271,14 @@ export class SessionIndex {
 	forgetAllBut(files: ReadonlySet<string>): void {
 		const gone = (this.#files.all() as { file: string }[]).filter((row) => !files.has(row.file));
 		for (const { file } of gone) this.forget(file);
+	}
+
+	/** Has the sessions of each project under the folder it has now, as one is carried over when its origin changes. */
+	followProjects(now: (project: string) => string): void {
+		for (const { project } of this.#projects.all() as { project: string }[]) {
+			const folder = now(project);
+			if (folder !== project) this.#moveProject.run(folder, project);
+		}
 	}
 
 	/** The project's sessions that did something, the latest active first, but the one named. */

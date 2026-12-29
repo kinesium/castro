@@ -13,7 +13,7 @@ import { handoffFile } from "../handoffs/handoff-file.ts";
 import { log } from "../log.ts";
 import { openSessions } from "../sessions/open-sessions.ts";
 import { DEFAULT_SETTINGS, type HistorySettings } from "../settings.ts";
-import { folderOnly, workspaceOf } from "../workspace.ts";
+import { folderOnly, whereItIsNow, workspaceOf } from "../workspace.ts";
 import { searchableText, UNSEARCHED_OUTPUT } from "./messages.ts";
 import { didSomething, emptyDigest, readEntry, type SessionDigest, timeOf } from "./session-facts.ts";
 import { type EntryWords, SessionIndex } from "./session-index.ts";
@@ -189,6 +189,7 @@ export async function scanSessions({
 	try {
 		const files = sessionFiles(sessionsDir);
 		index.forgetAllBut(new Set(files));
+		index.followProjects(whereItIsNow);
 		for (const file of files) {
 			result.files++;
 			try {

@@ -1,22 +1,16 @@
 import { execFileSync } from "node:child_process";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	realpathSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	ensureProjectDir,
 	normaliseRemote,
+	projectDirs,
 	projectLabel,
 	readProjectFile,
+	whereItIsNow,
 	withoutRepositoryVariables,
 	workspaceOf,
 } from "./workspace.ts";
@@ -104,8 +98,42 @@ describe("workspaceOf", () => {
 		expect(after.projectIdentity).toBe("github.com/me/castro-tool");
 		expect(projectLabel(after.projectDir)).toBe("castro-tool");
 		expect(readFileSync(join(after.projectDir, "kept.txt"), "utf8")).toBe("x");
-		expect(existsSync(before.projectDir)).toBe(false);
+		expect(projectDirs(root)).toEqual([after.projectDir]);
 		expect(readProjectFile(after.projectDir)).toEqual({ identity: "github.com/me/castro-tool", main: repo });
+	});
+
+	it("carries it over again as the origin changes, from where whatever still names the old one finds it", () => {
+		const repo = repository("shop");
+		git(repo, "remote", "add", "origin", "git@github.com:me/shop.git");
+		const before = workspaceOf(repo, root);
+		ensureProjectDir(before);
+		writeFileSync(join(before.projectDir, "kept.txt"), "x");
+		const clone = repository("shop-clone");
+		git(clone, "remote", "add", "origin", "git@github.com:me/shop.git");
+
+		git(repo, "remote", "set-url", "origin", "git@github.com:team/store.git");
+		const after = workspaceOf(repo, root);
+		expect(projectLabel(after.projectDir)).toBe("store");
+		expect(readFileSync(join(after.projectDir, "kept.txt"), "utf8")).toBe("x");
+		expect(readProjectFile(after.projectDir)).toEqual({ identity: "github.com/team/store", main: repo });
+		expect(projectDirs(root)).toEqual([after.projectDir]);
+		// Another clone, whose origin is still the old one, and a session that recorded the folder's old name.
+		expect(workspaceOf(clone, root).projectDir).toBe(after.projectDir);
+		expect(whereItIsNow(before.projectDir)).toBe(after.projectDir);
+	});
+
+	it("leaves a project's folder to it when another repository is cloned where it was", async () => {
+		const repo = repository("app");
+		git(repo, "remote", "add", "origin", "git@github.com:me/app.git");
+		const before = workspaceOf(repo, root);
+		ensureProjectDir(before);
+		rmSync(repo, { recursive: true });
+		// A repository made in the same millisecond would pass for the one before.
+		await sleep(20);
+		const other = repository("app");
+		git(other, "remote", "add", "origin", "git@github.com:me/other.git");
+		expect(workspaceOf(other, root).projectDir).not.toBe(before.projectDir);
+		expect(projectDirs(root)).toEqual([before.projectDir]);
 	});
 
 	it("is the superproject's checkout for a folder in a submodule", () => {

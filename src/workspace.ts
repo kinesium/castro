@@ -1,11 +1,22 @@
 // Which workspace and project a folder belongs to (CONTEXT.md, and the spec's "Storage" and "Processes").
 // A workspace is one checkout: the git worktree holding the folder, or the superproject's when the folder is in a
 // submodule, and outside git the folder itself. A project is identified by its origin URL, or by its main checkout's
-// path when it has no remote, so all of its worktrees share one project folder under ~/.castro/projects; one identified
-// by its path that gains an origin carries its folder over to its new identity.
+// path when it has no remote, so all of its worktrees share one project folder under ~/.castro/projects; one whose
+// origin is added or changed, as when its repository moves to another owner, carries its folder over to its new
+// identity, and leaves a link where the folder was for whatever still names it so.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	statSync,
+	symlinkSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomically } from "./atomic-write.ts";
@@ -60,8 +71,8 @@ interface ProjectFacts {
 	name: string;
 	main: string;
 	git: boolean;
-	/** For a project identified by its origin, the identity its main checkout's path gave it before it had one. */
-	pathIdentity?: string;
+	/** Whether its origin identifies it, rather than its main checkout's path. */
+	hasOrigin: boolean;
 }
 
 function projectOf(root: string): ProjectFacts {
@@ -69,30 +80,44 @@ function projectOf(root: string): ProjectFacts {
 	const common = git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
 	const main = common ? realpathSync.native(dirname(common)) : root;
 	const origin = common ? git(root, ["remote", "get-url", "origin"]) : undefined;
-	if (!origin) return { identity: main, name: basename(main), main, git: !!common };
+	if (!origin) return { identity: main, name: basename(main), main, git: !!common, hasOrigin: false };
 	return {
 		identity: normaliseRemote(origin),
 		name: basename(origin.trim().replace(/\/+$/, "")).replace(/\.git$/i, ""),
 		main,
 		git: true,
-		pathIdentity: main,
+		hasOrigin: true,
 	};
 }
 
 /**
- * The project's folder, carrying over the one its main checkout's path named before it gained an origin, so its tasks
- * and ideas stay with it. Two agents may carry it over at once; the one whose rename fails finds it already moved.
+ * The project's folder, carrying over the one it had before its origin was added or changed, so its tasks and ideas
+ * stay with it. Two agents may carry it over at once; the one whose rename fails finds it already moved.
  */
 function carriedOver(project: ProjectFacts, home: string): string {
 	const dir = projectDir(project.identity, project.name, home);
-	if (!project.pathIdentity || existsSync(dir)) return dir;
-	const earlier = existingProjectDir(project.pathIdentity, home);
+	if (!project.hasOrigin || existsSync(dir)) return dir;
+	const earlier = existingProjectDir(project.main, home) ?? folderOfEarlierOrigin(project.main, home);
 	if (!earlier) return dir;
 	try {
 		renameSync(earlier, dir);
+		symlinkSync(basename(dir), earlier);
 		writeProjectFile(dir, { identity: project.identity, main: project.main });
 	} catch {}
 	return dir;
+}
+
+/**
+ * The folder of the project a main checkout was of, by an origin it had before: the latest one recorded for it while
+ * the repository in it was there already, since one cloned to the same place later is another repository.
+ */
+function folderOfEarlierOrigin(main: string, home: string): string | undefined {
+	const created = statSync(join(main, ".git")).birthtimeMs;
+	return projectDirs(home)
+		.filter((dir) => readProjectFile(dir)?.main === main)
+		.map((dir) => ({ dir, recorded: statSync(join(dir, PROJECT_FILE)).mtimeMs }))
+		.filter(({ recorded }) => recorded >= created)
+		.sort((a, b) => b.recorded - a.recorded)[0]?.dir;
 }
 
 /**
@@ -129,6 +154,13 @@ export function projectsDir(home: string = homedir()): string {
 	return join(home, ".castro", "projects");
 }
 
+/** Every project's folder, once, without the links that stand where a project's folder was before. */
+export function projectDirs(home: string = homedir()): string[] {
+	return listDir(projectsDir(home))
+		.map((entry) => join(projectsDir(home), entry))
+		.filter((dir) => lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
+}
+
 function identityHash(identity: string): string {
 	return createHash("sha256").update(identity).digest("hex").slice(0, 8);
 }
@@ -136,8 +168,19 @@ function identityHash(identity: string): string {
 function existingProjectDir(identity: string, home: string): string | undefined {
 	const hash = identityHash(identity);
 	const existing = listDir(projectsDir(home)).find((entry) => entry.endsWith(`-${hash}`));
-	return existing && join(projectsDir(home), existing);
+	return existing && whereItIsNow(join(projectsDir(home), existing));
 }
+
+/** A project's folder by its name now, which a link names where the folder was before. */
+export function whereItIsNow(dir: string): string {
+	try {
+		return lstatSync(dir).isSymbolicLink() ? join(dirname(dir), basename(realpathSync(dir))) : dir;
+	} catch {
+		return dir;
+	}
+}
+
+const PROJECT_FILE = "project.json";
 
 /** What a project's folder records of it in its project.json. */
 export interface ProjectFile {
@@ -148,7 +191,7 @@ export interface ProjectFile {
 
 export function readProjectFile(dir: string): ProjectFile | undefined {
 	try {
-		const parsed = JSON.parse(readFileSync(join(dir, "project.json"), "utf8")) as ProjectFile;
+		const parsed = JSON.parse(readFileSync(join(dir, PROJECT_FILE), "utf8")) as ProjectFile;
 		return typeof parsed.identity === "string" ? parsed : undefined;
 	} catch {
 		return undefined;
@@ -156,7 +199,7 @@ export function readProjectFile(dir: string): ProjectFile | undefined {
 }
 
 function writeProjectFile(dir: string, file: ProjectFile): void {
-	writeFileAtomically(join(dir, "project.json"), `${JSON.stringify(file, null, "\t")}\n`);
+	writeFileAtomically(join(dir, PROJECT_FILE), `${JSON.stringify(file, null, "\t")}\n`);
 }
 
 /** Creates the workspace's project folder, now that there is something to keep in it, recording what it is. */

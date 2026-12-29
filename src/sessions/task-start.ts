@@ -6,7 +6,7 @@
 // this is. Outside Casterm, Castro still creates the folder or worktree, then gives the command that starts the agent
 // there.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { CastermApi } from "../casterm/api.ts";
@@ -16,8 +16,8 @@ import { emptyState, withSections } from "../tasks/task-state.ts";
 import { changeTask, createTask, openTasks, readTask, type Task, withItem } from "../tasks/tasks.ts";
 import {
 	ensureProjectDir,
+	projectDirs,
 	projectLabel,
-	projectsDir,
 	readProjectFile,
 	type Workspace,
 	withoutRepositoryVariables,
@@ -27,14 +27,7 @@ import type { ProjectTasks } from "./overview.ts";
 
 /** Every project's open tasks, from the project folders under ~/.castro/projects. */
 export function projectTasks(home: string = homedir()): ProjectTasks[] {
-	let entries: string[];
-	try {
-		entries = readdirSync(projectsDir(home));
-	} catch {
-		return [];
-	}
-	return entries.flatMap((entry) => {
-		const project = join(projectsDir(home), entry);
+	return projectDirs(home).flatMap((project) => {
 		const tasks = openTasks(project);
 		if (tasks.length === 0) return [];
 		return [{ project, label: projectLabel(project), main: readProjectFile(project)?.main, tasks }];
