@@ -6,8 +6,10 @@ import { isRuntimePin, RUNTIMES, type Runtime, type RuntimePin } from "./runtime
 
 /** Where a version's releases come from, and the workflow their attestations must name (ADR-0021). */
 export interface ReleaseSource {
-	/** The GitHub repository, as owner/name. */
+	/** The GitHub repository, as owner/name, where its releases are asked for. */
 	repository: string;
+	/** GitHub's id of it, which attestations are checked against, as it stays when the repository is renamed or moved. */
+	repositoryId: number;
 	/** The workflow that builds and attests them, as a path in the repository. */
 	workflow: string;
 }
@@ -78,10 +80,11 @@ export function hasCurrentStep(dir: string): boolean {
 
 function isReleaseSource(value: unknown): value is ReleaseSource {
 	if (typeof value !== "object" || value === null) return false;
-	const { repository, workflow } = value as Partial<ReleaseSource>;
+	const { repository, repositoryId, workflow } = value as Partial<ReleaseSource>;
 	return (
 		typeof repository === "string" &&
 		/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repository) &&
+		Number.isSafeInteger(repositoryId) &&
 		typeof workflow === "string" &&
 		/^\.github\/workflows\/[A-Za-z0-9._-]+\.ya?ml$/.test(workflow)
 	);

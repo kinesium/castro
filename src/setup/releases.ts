@@ -1,6 +1,7 @@
 // Castro's releases on GitHub (ADR-0021), read through GitHub's web pages rather than its API, whose limit of 60
 // requests an hour is shared by everyone behind one address and often used up: the redirect from releases/latest names
-// the newest release, never a draft or a prerelease, and each release's files download from releases/download.
+// the newest release, never a draft or a prerelease, and each release's files download from releases/download. GitHub
+// also redirects from a repository's earlier names, which is followed.
 // A release is installed only once its package matches the build provenance published beside it, and then by its own
 // installer (ADR-0026).
 import { spawnSync } from "node:child_process";
@@ -39,13 +40,27 @@ export interface ReleaseOptions {
 	retryDelaysMs?: readonly number[];
 }
 
+/** How many earlier names of a repository are followed to the one it has now. */
+const MOST_NAMES = 5;
+
 /** The newest release, or undefined when there is none yet. */
 export async function latestRelease(source: ReleaseSource, options: ReleaseOptions = {}): Promise<Release | undefined> {
-	const base = `${githubUrl(options.env ?? process.env)}/${source.repository}/releases`;
+	const github = githubUrl(options.env ?? process.env);
+	let page = `/${source.repository}/releases/latest`;
+	for (let names = 0; names < MOST_NAMES; names++) {
+		const next = await redirectOf(new URL(page, github), source, options);
+		if (!/^\/[^/]+\/[^/]+\/releases\/latest$/.test(next)) return releaseAt(next, source);
+		page = next;
+	}
+	throw new Error(`GitHub leads from one name of ${source.repository} to another without an end`);
+}
+
+/** The path GitHub redirects a page of releases to. */
+async function redirectOf(page: URL, source: ReleaseSource, options: ReleaseOptions): Promise<string> {
 	const response = await withRetries(async () => {
 		let answer: Awaited<ReturnType<typeof fetch>>;
 		try {
-			answer = await fetch(`${base}/latest`, {
+			answer = await fetch(page, {
 				method: "HEAD",
 				redirect: "manual",
 				dispatcher: downloadDispatcher(),
@@ -66,8 +81,12 @@ export async function latestRelease(source: ReleaseSource, options: ReleaseOptio
 	if (response.status < 300 || response.status >= 400 || !location) {
 		throw new Error(`GitHub answered ${response.status} for the newest release of ${source.repository}`);
 	}
-	const tag = /\/releases\/tag\/([^/?#]+)$/.exec(new URL(location, base).pathname)?.[1];
-	// With no release yet, GitHub redirects to the list of releases.
+	return new URL(location, page).pathname;
+}
+
+/** The release a page's path names, or undefined for the list of releases, where GitHub leads while there is none. */
+function releaseAt(path: string, source: ReleaseSource): Release | undefined {
+	const tag = /\/releases\/tag\/([^/?#]+)$/.exec(path)?.[1];
 	if (!tag) return undefined;
 	const decoded = decodeURIComponent(tag);
 	const version = decoded.replace(/^v/, "");
@@ -123,7 +142,7 @@ export async function downloadRelease(
 			throw new Error(`${provenanceFile} is not a Sigstore bundle: ${(error as Error).message}`);
 		}
 		checkProvenance(provenance, {
-			repository: source.repository,
+			repositoryId: source.repositoryId,
 			workflow: source.workflow,
 			ref: `refs/tags/${release.tag}`,
 			subject: { name: packageFile, sha256 },

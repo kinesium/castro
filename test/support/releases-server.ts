@@ -14,6 +14,8 @@ export interface ReleasesServer {
 
 export async function startReleasesServer(options: {
 	repository: string;
+	/** The names the repository had before, the first one first, from each of which GitHub leads to the next. */
+	earlierNames?: readonly string[];
 	/** The newest release's tag; none means the repository has no release. */
 	latestTag?: string;
 	/** Each release file, by its tag and name, such as v0.2.0/castro-0.2.0.tar.gz. */
@@ -25,6 +27,7 @@ export async function startReleasesServer(options: {
 }): Promise<ReleasesServer> {
 	const requests: string[] = [];
 	const releases = `/${options.repository}/releases`;
+	const names = [...(options.earlierNames ?? []), options.repository];
 	let failing = options.failing ?? 0;
 	const dropping = { ...options.dropping };
 	const server = createServer((request, response) => {
@@ -33,6 +36,12 @@ export async function startReleasesServer(options: {
 		if (failing > 0) {
 			failing--;
 			response.writeHead(503).end("Service Unavailable");
+			return;
+		}
+		const earlier = names.slice(0, -1).findIndex((name) => path.startsWith(`/${name}/`));
+		if (earlier !== -1) {
+			const rest = path.slice(`/${names[earlier]}`.length);
+			response.writeHead(301, { location: `http://${request.headers.host}/${names[earlier + 1]}${rest}` }).end();
 			return;
 		}
 		if (path === `${releases}/latest`) {
