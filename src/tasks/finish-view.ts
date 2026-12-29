@@ -1,46 +1,29 @@
-// The one dialog finishing a task asks (the spec's "Tasks and sessions"): its outcome, when you finish it yourself, what
-// becomes of each idea it took up, its lesson proposals still waiting, to accept, reject or leave for later, which they
-// are until you choose, and whether to delete its local branches and the worktrees made for it, each ticked only when
-// nothing would be lost, with what it would lose. Enter finishes; Esc leaves everything as it is. A handoff that sets
-// it aside takes what you chose so far, and the dialog opens again with it in the continued session.
+// The one dialog finishing a task asks (the spec's "Tasks and sessions"): its outcome, when you finish it yourself, and
+// whether to delete its local branches and the worktrees on them, each ticked only when nothing would be lost, with
+// what it would lose. Enter finishes; Esc leaves everything as it is. A handoff that sets it aside takes what you chose
+// so far, and the dialog opens again with it in the continued session.
 import {
 	type Component,
 	type Input,
 	matchesKey,
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
-	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { type KeyHint, Sheet } from "../tui/hollow.ts";
-import { cut, type Line, mark, raw, run, spread, toText } from "../tui/ink.ts";
+import { cut, type Line, mark, raw, run, toText } from "../tui/ink.ts";
 import { Motion } from "../tui/motion.ts";
 import { fieldOf } from "../tui/overlay-parts.ts";
 import { mixed, type Paint } from "../tui/tones.ts";
 import type { DeleteChoice, FinishingPlan } from "./finishing.ts";
-import type { Idea } from "./ideas.ts";
-import type { Lesson } from "./lessons.ts";
-
-export type IdeaFate = "done" | "delete" | "open";
-export type LessonFate = "later" | "accept" | "reject";
-
-const FATES: readonly IdeaFate[] = ["done", "delete", "open"];
-const FATE_TEXT: Record<IdeaFate, string> = { done: "done", delete: "delete it", open: "open again" };
-const LESSON_FATES: readonly LessonFate[] = ["later", "accept", "reject"];
-/** How many lines of the selected proposal's text show below it. */
-const LESSON_LINES = 3;
 
 export interface FinishChoices {
 	outcome: string;
-	fates: Map<string, IdeaFate>;
-	lessonFates: Map<string, LessonFate>;
 	ticked: DeleteChoice[];
 }
 
 /** What the dialog holds, to open it again as you left it, as in the session a handoff carries on in. */
 export interface FinishState {
 	outcome: string;
-	fates: Map<string, IdeaFate>;
-	lessonFates: Map<string, LessonFate>;
 	/** What was ticked to delete, each as choiceKey says, or the plan's own ticks when it was not known yet. */
 	ticked?: string[];
 	selected: number;
@@ -51,21 +34,12 @@ function choiceKey(choice: DeleteChoice): string {
 	return `${choice.kind} ${choice.target}`;
 }
 
-/** The next of some choices, or the one before with step -1, going round. */
-function cycled<T>(choices: readonly T[], current: T, step: number): T {
-	const index = Math.max(0, choices.indexOf(current));
-	return choices[(index + step + choices.length) % choices.length] as T;
-}
-
 export interface FinishViewOptions {
 	task: string;
 	/** Whether to ask for the outcome, as when you finish the task yourself. */
 	askOutcome: boolean;
 	/** Whether the task is finished already, as when the agent finished it, so Esc only skips the rest. */
 	finished: boolean;
-	ideas: readonly Idea[];
-	/** Its lesson proposals still waiting for review. */
-	lessons: readonly Lesson[];
 	plan: Promise<FinishingPlan>;
 	/** What you chose before a handoff set the dialog aside. */
 	restore?: FinishState;
@@ -75,19 +49,13 @@ export interface FinishViewOptions {
 	height: () => number;
 }
 
-type Item =
-	| { kind: "outcome" }
-	| { kind: "idea"; idea: Idea }
-	| { kind: "lesson"; lesson: Lesson }
-	| { kind: "choice"; choice: DeleteChoice };
+type Item = { kind: "outcome" } | { kind: "choice"; choice: DeleteChoice };
 
 export class FinishView implements Component {
 	readonly #options: FinishViewOptions;
 	readonly #sheet = new Sheet();
 	readonly #motion: Motion;
 	readonly #outcome: Input;
-	readonly #fates = new Map<string, IdeaFate>();
-	readonly #lessonFates = new Map<string, LessonFate>();
 	readonly #ticked = new Set<DeleteChoice>();
 	#plan: FinishingPlan | undefined;
 	#planError: string | undefined;
@@ -99,10 +67,6 @@ export class FinishView implements Component {
 		this.#motion = new Motion(options.requestRender);
 		this.#outcome = fieldOf(options.paint, "in a few words, as Merged as #30");
 		const { restore } = options;
-		for (const idea of options.ideas) this.#fates.set(idea.id, restore?.fates.get(idea.id) ?? "done");
-		for (const lesson of options.lessons) {
-			this.#lessonFates.set(lesson.id, restore?.lessonFates.get(lesson.id) ?? "later");
-		}
 		if (restore) {
 			this.#outcome.setValue(restore.outcome);
 			this.#selected = restore.selected;
@@ -136,8 +100,6 @@ export class FinishView implements Component {
 	state(): FinishState {
 		return {
 			outcome: this.#outcome.getValue(),
-			fates: new Map(this.#fates),
-			lessonFates: new Map(this.#lessonFates),
 			ticked: this.#plan ? [...this.#ticked].map(choiceKey) : this.#options.restore?.ticked,
 			selected: this.#selected,
 		};
@@ -159,8 +121,6 @@ export class FinishView implements Component {
 	#items(): Item[] {
 		return [
 			...(this.#options.askOutcome ? [{ kind: "outcome" as const }] : []),
-			...this.#options.ideas.map((idea) => ({ kind: "idea" as const, idea })),
-			...this.#options.lessons.map((lesson) => ({ kind: "lesson" as const, lesson })),
 			...(this.#plan?.choices ?? []).map((choice) => ({ kind: "choice" as const, choice })),
 		];
 	}
@@ -173,22 +133,13 @@ export class FinishView implements Component {
 			if (!this.#plan && !this.#planError) return;
 			this.#options.done({
 				outcome: this.#outcome.getValue().trim(),
-				fates: this.#fates,
-				lessonFates: this.#lessonFates,
 				ticked: [...this.#ticked],
 			});
 		} else if (matchesKey(data, "up")) this.#selected = Math.max(0, this.#selected - 1);
 		else if (matchesKey(data, "down") || matchesKey(data, "tab"))
 			this.#selected = Math.min(items.length - 1, this.#selected + 1);
 		else if (item?.kind === "outcome") this.#outcome.handleInput(data);
-		else if (item?.kind === "idea" && (data === " " || matchesKey(data, "right") || matchesKey(data, "left"))) {
-			const step = matchesKey(data, "left") ? -1 : 1;
-			this.#fates.set(item.idea.id, cycled(FATES, this.#fates.get(item.idea.id) ?? "done", step));
-		} else if (item?.kind === "lesson" && (data === " " || matchesKey(data, "right") || matchesKey(data, "left"))) {
-			const step = matchesKey(data, "left") ? -1 : 1;
-			const fate = this.#lessonFates.get(item.lesson.id) ?? "later";
-			this.#lessonFates.set(item.lesson.id, cycled(LESSON_FATES, fate, step));
-		} else if (item?.kind === "choice" && data === " ") {
+		else if (item?.kind === "choice" && data === " ") {
 			if (this.#ticked.has(item.choice)) this.#ticked.delete(item.choice);
 			else this.#ticked.add(item.choice);
 		}
@@ -243,40 +194,9 @@ export class FinishView implements Component {
 			add([run(title, muted)], item);
 		};
 		const chooser = (item: number) => (item === this.#selected ? mark("❯ ", accent) : mark("  "));
-		const choiceRow = (title: string, choice: Line, item: number) => {
-			const isHere = item === this.#selected;
-			add(spread([chooser(item), run(title, isHere ? text : soft, { bold: isHere })], choice, width), item);
-		};
-		const turning = (fate: string, ink: typeof text): Line => [run("‹ ", faint), run(fate, ink), run(" ›", faint)];
 		if (this.#options.askOutcome) {
 			section("What came of it", true);
 			add([chooser(index), raw(this.#outcome.render(Math.max(10, width - 4))[0] ?? "")], index++);
-		}
-		if (this.#options.ideas.length > 0) {
-			section("Ideas it took up", true);
-			for (const idea of this.#options.ideas) {
-				const fate = this.#fates.get(idea.id) ?? "done";
-				choiceRow(idea.title || idea.text, turning(FATE_TEXT[fate], fate === "delete" ? failed : done), index++);
-			}
-		}
-		if (this.#options.lessons.length > 0) {
-			section("Lessons it proposed", true);
-			for (const lesson of this.#options.lessons) {
-				const fate = this.#lessonFates.get(lesson.id) ?? "later";
-				const item = index++;
-				const kind = lesson.kind === "preference" ? "preference: " : "";
-				choiceRow(
-					`${kind}${lesson.title}`,
-					turning(fate, fate === "reject" ? failed : fate === "accept" ? done : muted),
-					item,
-				);
-				const content = lesson.text || lesson.change?.new || "";
-				if (item !== this.#selected || !content) continue;
-				const wrapped = content.split("\n").flatMap((each) => wrapTextWithAnsi(each, Math.max(10, width - 6)));
-				const shown = wrapped.slice(0, LESSON_LINES);
-				if (wrapped.length > LESSON_LINES) shown[LESSON_LINES - 1] = `${shown[LESSON_LINES - 1] ?? ""} …`;
-				for (const each of shown) add([mark("  │ ", hair), run(each, muted)], item);
-			}
 		}
 		section("Delete", (this.#plan?.choices.length ?? 0) > 0);
 		if (this.#planError) add([mark("  "), run(`Could not tell what deleting would lose: ${this.#planError}`, failed)]);

@@ -1,4 +1,4 @@
-// Opening a file of Castro's own for you to edit, such as a task's state, an idea or a lesson: beside the agent in
+// Opening a file that Castro or kalfa keeps for you to edit, such as a task's record: beside the agent in
 // Casterm's editor, and in any other terminal in pi's editor dialog, whose Ctrl+G opens it in your $EDITOR.
 import { readFile } from "node:fs/promises";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -7,7 +7,7 @@ import { CastermApi, castermPlace } from "../casterm/api.ts";
 import { mergeInto } from "../checkpoints/checkpoints.ts";
 import { log } from "../log.ts";
 
-/** Opens one of Castro's files for you to edit, by what it is called. */
+/** Opens such a file for you to edit, by what it is called. */
 export async function editOwnFile(ctx: ExtensionContext, path: string, name: string): Promise<void> {
 	const casterm = castermPlace();
 	if (casterm) {

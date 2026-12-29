@@ -31,7 +31,6 @@ export interface HistorySource {
 	search(words: string, all: boolean, width: number): HistoryResults | undefined;
 	/** Every message of a session file. */
 	messages(file: string): Promise<HistoryMessage[]>;
-	taskName(project: string, id: string): string | undefined;
 	projectName(project: string): string;
 }
 
@@ -301,7 +300,7 @@ export class HistoryView implements Component {
 	#sessionLine(paint: Paint, hit: SessionHit, width: number, now: number): string {
 		const { text, muted, faint } = paint.tones;
 		const { session } = hit;
-		const tasks = session.digest.tasks.flatMap((id) => this.#options.source.taskName(session.project, id) ?? []);
+		const { tasks } = session.digest;
 		const project = this.#all ? `${this.#options.source.projectName(session.project)} · ` : "";
 		return twoEnds(
 			paint,

@@ -1,7 +1,7 @@
 // Handoffs in the agent (ADR-0005; the spec's "Context renewal"): as a run ends past the handoff threshold, on /handoff,
 // and just before an idle session's prompt cache expires, the agent writes its handoff in one turn you see, Castro adds
-// the facts it collected, and a continued session starts in the same pane and process, from the task state, the
-// handoff and your last exchange. pi lets only a command start a session, so an automatic handoff sends /handoff as a
+// the facts it collected, and a continued session starts in the same pane and process, from the handoff and your last
+// exchange, with its task from kalfa, which is told of the handoff. pi lets only a command start a session, so an automatic handoff sends /handoff as a
 // message, which pi runs. Esc during the handoff's turn cancels it, and a message you send meanwhile goes to the
 // continued session, or back into the message editor if there is none. A background command's end waits for it too.
 // Moving a session with a large context to another account hands off too, and the continued session goes on with the
@@ -9,7 +9,7 @@
 // and moved to another account, hands off on the new one, and its continued session carries the work on at once.
 // The questions Castro asks once a run ends, as the finishing dialog, never hold a handoff: they are asked after it,
 // and one open as a handoff starts is set aside and asked again in the continued session.
-// Compaction stays as the safety net for a run that overflows, its summary built from the task state.
+// Compaction stays as the safety net for a run that overflows, its summary built from what kalfa has of its task.
 // What must outlive the runtime pi rebuilds as it replaces the session lives at module level.
 import { type AssistantMessage, getPromptCacheTtlMs, type ImageContent, type UserMessage } from "@earendil-works/pi-ai";
 import type {
@@ -39,14 +39,16 @@ import {
 } from "../handoffs/handoff.ts";
 import { handoffFile } from "../handoffs/handoff-file.ts";
 import { shortSessionId } from "../history/briefing.ts";
-import { CARRY_ON_MESSAGE, HANDOFF_ENTRY, HANDOFF_MESSAGE, HANDOFF_REQUEST, TASK_ENTRY } from "../history/entries.ts";
+import { CARRY_ON_MESSAGE, HANDOFF_ENTRY, HANDOFF_MESSAGE, HANDOFF_REQUEST } from "../history/entries.ts";
 import { digestOf, factsText, textOf } from "../history/session-facts.ts";
 import { log } from "../log.ts";
 import { DEFAULT_SETTINGS, ensureSettingsFile, readSettings, type Settings, settingsFile } from "../settings.ts";
+import { taskBrief } from "../tasks/tasks.ts";
 import { ensureProjectDir } from "../workspace.ts";
 import { setModelOnceKnown } from "./accounts/set-model.ts";
 import { backgroundCommands } from "./background-tools.ts";
 import { carriedSwitches } from "./carried-switches.ts";
+import { kalfaSession } from "./kalfa.ts";
 import { Noted } from "./look/noted.ts";
 import { limitsModel, type Model } from "./routed-model.ts";
 import { taskSession } from "./task-session.ts";
@@ -391,11 +393,17 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 			file: ctx.sessionManager.getSessionFile(),
 			reason,
 			tokens,
-			task: task?.name,
+			task: task?.id,
 			focus,
 			account,
 			limit: limit?.text,
 		};
+		const { context } = await kalfaSession.raise(ctx, {
+			event: "compact.before",
+			trigger: "handoff",
+			...(focus && { instructions: focus }),
+		});
+		if (shared.quitting || shared.pi !== pi) return;
 		shared.phase = "turn";
 		shared.turnAborted = false;
 		shared.held = [];
@@ -411,7 +419,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 					account,
 					limit: limit?.text,
 					focus,
-					hasTask: !!task,
+					keep: context.join("\n\n"),
 				}),
 				display: true,
 				details: { reason, tokens, account, limit: limit?.text },
@@ -463,6 +471,8 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 			}
 		}
 		pi.appendEntry(HANDOFF_ENTRY, { reason, file });
+		// Before the continued session starts, which takes the task over.
+		await kalfaSession.raise(ctx, { event: "compact.after", trigger: "handoff", summary: handoff });
 		const title = ctx.sessionManager.getSessionName() ?? digest.prompt;
 		const thinking = pi.getThinkingLevel();
 		log("handoff", `${source.id} hands off (${reason}${tokens === undefined ? "" : `, ${tokensText(tokens)} tokens`})`);
@@ -476,7 +486,6 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 				// Before the continued session starts, which then hears of their ends.
 				backgroundCommands().handOver(source.id, sessionManager.getSessionId());
 				if (title) sessionManager.appendSessionInfo(title);
-				if (task) sessionManager.appendCustomEntry(TASK_ENTRY, { id: task.id, project: task.project, name: task.name });
 				for (const { customType, data } of switches) sessionManager.appendCustomEntry(customType, data);
 				sessionManager.appendCustomMessageEntry<HandoffMessageDetails>(
 					HANDOFF_MESSAGE,
@@ -682,16 +691,21 @@ export function handoffs(pi: ExtensionAPI): void {
 		});
 	});
 
-	// Compaction, the safety net for a run that overflows, keeps the task state rather than a summary of its own.
-	pi.on("session_before_compact", (event, ctx) => {
+	// Compaction, the safety net for a run that overflows, keeps what the task's record has rather than a summary of its
+	// own; without a task pi writes one (src/agent/kalfa.ts).
+	pi.on("session_before_compact", async (event, ctx) => {
 		if (event.reason === "manual") return;
 		const task = taskSession.current();
 		if (!task) return;
+		const brief = await taskBrief(task.id, taskSession.run()).catch((error: Error) => {
+			log("handoff", `the brief of ${task.id} is not known, so pi writes the summary: ${error.message}`);
+		});
+		if (!brief) return;
 		const facts = factsText(digestOf(ctx.sessionManager.getEntries()).facts, ctx.cwd);
-		log("handoff", `compacting with the task state of ${task.name} (${event.reason})`);
+		log("handoff", `compacting with the brief of the task ${task.id} (${event.reason})`);
 		return {
 			compaction: {
-				summary: compactionSummary(task, facts),
+				summary: compactionSummary(task.id, brief, facts),
 				firstKeptEntryId: event.preparation.firstKeptEntryId,
 				tokensBefore: event.preparation.tokensBefore,
 			},

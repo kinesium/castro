@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFrontMatter } from "../tasks/front-matter.ts";
-import { estimateTokens, parseState } from "../tasks/task-state.ts";
-import type { Task } from "../tasks/tasks.ts";
+import { estimateTokens } from "../tokens.ts";
 import {
 	AWAY_MS,
 	compactionSummary,
@@ -21,18 +20,18 @@ import {
 const ID = "01a1639c-ebb9-765d-80eb-8add417b1888";
 
 describe("a handoff", () => {
-	it("asks for the task state, the session's line, then the handoff alone under its four headings", () => {
-		const prompt = handoffPrompt({ reason: "threshold", tokens: 312_400, threshold: 300_000, hasTask: true });
+	it("asks for what kalfa keeps of the work, the session's line, then the handoff alone under its four headings", () => {
+		const prompt = handoffPrompt({ reason: "threshold", tokens: 312_400, threshold: 300_000, keep: "- Goal: Log in" });
 		expect(prompt).toContain("grown to 312k tokens, past its handoff threshold of 300k");
-		expect(prompt).toContain("First bring the task state up to date with the task tool");
+		expect(prompt).toContain("- Goal: Log in\n\nFirst give this session's line with the history tool.");
 		expect(prompt).toContain("## What I was doing\n## Where things stand\n## What comes next\n## Watch out for");
-		expect(handoffPrompt({ reason: "asked", hasTask: false, focus: "the flaky test" })).toContain(
+		expect(handoffPrompt({ reason: "asked", focus: "the flaky test" })).toContain(
 			"The user asks the continued session to focus on: the flaky test",
 		);
-		expect(handoffPrompt({ reason: "idle", awayMinutes: 32, hasTask: false })).toContain(
+		expect(handoffPrompt({ reason: "idle", awayMinutes: 32 })).toContain(
 			"The user has been away for 32 minutes and this session's prompt cache is about to expire",
 		);
-		expect(handoffPrompt({ reason: "switch", tokens: 142_000, account: "work-claude", hasTask: false })).toContain(
+		expect(handoffPrompt({ reason: "switch", tokens: 142_000, account: "work-claude" })).toContain(
 			"The user moves this session to the account work-claude, which would read this whole context of 142k tokens again without its prompt cache",
 		);
 	});
@@ -50,7 +49,7 @@ describe("a handoff", () => {
 
 	it("after a limit, asks where the work stopped, and says the continued session carries it on", () => {
 		const limit = "personal hit its 5-hour limit, which resets at 15:00, in 2h 13m";
-		const prompt = handoffPrompt({ reason: "limit", tokens: 142_000, account: "work-claude", limit, hasTask: false });
+		const prompt = handoffPrompt({ reason: "limit", tokens: 142_000, account: "work-claude", limit });
 		expect(prompt).toContain(
 			"This session stopped in the middle of its work as personal hit its 5-hour limit, which resets at 15:00, in 2h 13m. The user moves it to the account work-claude, which you now run on",
 		);
@@ -139,12 +138,11 @@ describe("a context worth renewing", () => {
 });
 
 describe("compaction's summary", () => {
-	it("is the task state now, with what Castro collected", () => {
-		const task = { name: "login", state: parseState("## Goal\nFix login\n## Plan\n- [x] a") } as Task;
-		expect(compactionSummary(task, "- Files changed (1): a.ts")).toBe(
+	it("is the brief of its task, with what Castro collected", () => {
+		expect(compactionSummary("login", "Task login: Fix login\nNext: the form", "- Files changed (1): a.ts")).toBe(
 			[
-				"The earlier part of this session was compacted to fit the model's context window. Its task login holds what it was doing; its task state now:",
-				"## Goal\nFix login\n\n## Plan\n- [x] a",
+				"The earlier part of this session was compacted to fit the model's context window. Its task login holds what it was doing:",
+				"Task login: Fix login\nNext: the form",
 				"## What Castro collected",
 				"- Files changed (1): a.ts",
 			].join("\n\n"),

@@ -1,51 +1,52 @@
-// Tasks and ideas with the built castro (the spec's "Tasks and sessions" and "Ideas"): castro --task, the agent's task
-// tool keeping the task state, a new session on the task's branch taking it with its state in the system prompt, the
-// task in the footer and in the open session's record, and ideas from castro idea and /idea.
-import { readdirSync } from "node:fs";
+// Tasks and notes with the built castro and kalfa, which keeps them (the spec's "Tasks and sessions"; ADR-0031): an
+// agent working on one through kalfa's commands, a new session on its branch having it, castro --task, the task in the
+// message box and in the open session's record, /note and castro note, and the finishing dialog.
 import { join } from "node:path";
 import { describe, expect } from "vitest";
 import { openSessions } from "../../src/sessions/open-sessions.ts";
-import { generalIdeasDir, ideasDir, listIdeas } from "../../src/tasks/ideas.ts";
-import { readTask } from "../../src/tasks/tasks.ts";
-import { test } from "./fixtures.ts";
+import { type SandboxKalfa, kalfaTest as test } from "./fixtures.ts";
 import { git, repository } from "./repository.ts";
-import { scriptedModel, systemPrompts } from "./scripted-model.ts";
+import { type ScriptStep, scriptedModel, systemPrompts } from "./scripted-model.ts";
+
+const shell = (command: string): ScriptStep => ({ toolCalls: [{ name: "bash", arguments: { command } }] });
+
+const update = (steps: string) => `kalfa planner task update <<'EOF'\n**Steps:**\n${steps}\nEOF`;
+
+interface ListedTask {
+	id: string;
+	status: string;
+	branches: string[];
+}
+
+const task = (kalfa: SandboxKalfa, id: string): ListedTask | undefined =>
+	(JSON.parse(kalfa("planner", "task", "list", "--json")) as { tasks: ListedTask[] }).tasks.find(
+		(each) => each.id === id,
+	);
+
+const notes = (kalfa: SandboxKalfa) =>
+	(JSON.parse(kalfa("planner", "note", "list", "--all", "--json")) as { notes: { title: string; state: string }[] })
+		.notes;
 
 describe("tasks", () => {
-	test("are created and kept by the agent, and a new session on the task's branch takes it", async ({ sandbox }) => {
-		const project = repository(sandbox, "fix/restart");
+	test("are kept by the agent, and a new session on the task's branch has it", async ({ sandbox, kalfa }) => {
+		repository(sandbox, "fix/restart");
 		const results = join(sandbox.root, "results.jsonl");
 		const first = scriptedModel(sandbox, [
-			{
-				toolCalls: [
-					{
-						name: "task",
-						arguments: {
-							action: "create",
-							name: "restart-command",
-							goal: "Keep the flags castro started with",
-							plan: "- [ ] Read restart.ts\n- [ ] Pass the flags on",
-						},
-					},
-				],
-			},
-			{
-				toolCalls: [
-					{ name: "task", arguments: { action: "update", plan: "- [x] Read restart.ts\n- [ ] Pass the flags on" } },
-					{ name: "bash", arguments: { command: "git switch -q -c fix/restart-flags" } },
-				],
-			},
-			{ text: "Created the task restart-command." },
+			shell('kalfa planner task start "Keep the flags castro started with" --done-when "a restart has them"'),
+			shell(`git switch -q -c fix/restart-flags\n${update("- [x] Read restart.ts\n- [ ] Pass the flags on")}`),
+			{ text: "Started the task fix-restart." },
 		]);
 		const env = { ...first.env, CASTRO_TEST_PROBE: "system-prompt", CASTRO_TEST_RESULTS: results };
 		const created = await sandbox.run([...first.args, "-p", "Fix /restart"], { env });
 		expect(created.status, created.stderr).toBe(0);
-		const task = readTask(project, "restart-command");
-		// The branch the agent switched to is the task's too, so a session on it takes the task.
-		expect(task).toMatchObject({ status: "open", branches: ["fix/restart", "fix/restart-flags"] });
-		expect(task?.sessions).toHaveLength(1);
-		expect(task?.state.sections.plan).toBe("- [x] Read restart.ts\n- [ ] Pass the flags on");
-		expect(systemPrompts(results)[0]).toContain("<memory>\nThis session has no task yet.\n</memory>");
+		// The branch the agent switched to is the task's too, so a session on it has the task.
+		expect(task(kalfa, "fix-restart")).toMatchObject({
+			status: "open",
+			branches: ["fix/restart", "fix/restart-flags"],
+			sessions: [{ host: "castro" }],
+			live: { steps: [{ done: true }, { text: "Pass the flags on", done: false }] },
+		});
+		expect(systemPrompts(results)[0]).toMatch(/<memory>\n.*Tasks \(kalfa planner\): start one with.*<\/memory>/s);
 
 		const second = scriptedModel(sandbox, [{ text: "On it." }]);
 		const continued = await sandbox.run([...second.args, "-p", "Carry on"], {
@@ -53,27 +54,25 @@ describe("tasks", () => {
 		});
 		expect(continued.status, continued.stderr).toBe(0);
 		const memory = systemPrompts(results).at(-1) ?? "";
-		expect(memory).toContain(
-			"This session's task is restart-command (open, plan 1/2, branches fix/restart, fix/restart-flags). Its task state, as this session started:",
-		);
-		expect(memory).toContain("## Plan\n- [x] Read restart.ts\n- [ ] Pass the flags on");
-		expect(readTask(project, "restart-command")?.sessions).toHaveLength(2);
+		expect(memory).toContain("- fix-restart: Keep the flags castro started with");
+		expect(memory).toMatch(/- \[x\] Read restart\.ts\n +- \[ \] Pass the flags on/);
 	});
 
-	test("castro --task creates the task it names, and the agent shows it in place of the session's title", async ({
+	test("castro --task starts the task it names, and the agent shows it in place of the session's title", async ({
 		sandbox,
+		kalfa,
 	}) => {
-		const project = repository(sandbox, "feat/login");
+		repository(sandbox, "feat/login");
 		const model = scriptedModel(sandbox, [
-			{ toolCalls: [{ name: "task", arguments: { action: "update", plan: "- [x] One\n- [ ] Two\n- [ ] Three" } }] },
+			shell(update("- [x] One\n- [ ] Two\n- [ ] Three")),
 			{ text: "Planned." },
-			{ toolCalls: [{ name: "task", arguments: { action: "finish", outcome: "Merged as #7" } }] },
+			shell("printf '**Done:** Merged as #7\\n' | kalfa planner task close"),
 			{ text: "Finished login." },
 		]);
 		const agent = sandbox.startTerminal([...model.args, "--task", "login"], { env: model.env });
 		try {
-			await agent.waitForScreen("Created the task login for this session", 30_000);
-			expect(readTask(project, "login")?.branches).toEqual(["feat/login"]);
+			await agent.waitForScreen("Started the task login for this session", 30_000);
+			expect(task(kalfa, "login")?.branches).toEqual(["feat/login"]);
 			agent.write("Plan it\r");
 			await agent.waitForScreen("Planned.", 30_000);
 			await agent.waitForScreen("login ▪▫▫", 10_000);
@@ -83,37 +82,31 @@ describe("tasks", () => {
 				await new Promise((resolve) => setTimeout(resolve, 100));
 			}
 
-			agent.write("/idea A dark mode for the orchestrator\r");
-			await agent.waitForScreen('Added the idea "A dark mode for the orchestrator"', 10_000);
-			agent.write("/idea\r");
-			await agent.waitForScreen("╭─ Ideas", 10_000);
+			agent.write("/note A dark mode for the orchestrator\r");
+			await agent.waitForScreen('Added the note "A dark mode for the orchestrator"', 10_000);
+			agent.write("/note\r");
+			await agent.waitForScreen("╭─ Notes", 10_000);
 			agent.write("\r");
 			await agent.waitForScreen(/❯ A dark mode for the orchestrator +│$/m, 10_000);
-			expect(listIdeas(ideasDir(project))).toMatchObject([{ status: "taken", tasks: ["login"] }]);
 			agent.write("\x03");
 
 			// A switch made elsewhere in the checkout, as by another agent, is told and not recorded.
 			git(sandbox, "switch", "-q", "-c", "someone-else");
 			await agent.waitForScreen("The branch changed to someone-else outside this session", 10_000);
-			expect(readTask(project, "login")?.branches).toEqual(["feat/login"]);
+			expect(task(kalfa, "login")?.branches).toEqual(["feat/login"]);
 			git(sandbox, "switch", "-q", "feat/login");
 			git(sandbox, "branch", "-q", "-D", "someone-else");
 
-			// Finishing asks what becomes of the idea, and offers the branch, whose work is all on main.
+			// Once the agent closed it, the dialog offers the branch, whose work is all on main.
 			agent.write("Ship it\r");
 			await agent.waitForScreen("╭─ Finish login", 30_000);
 			await agent.waitForScreen("● branch feat/login", 30_000);
-			await agent.waitForScreen("A dark mode for the orchestrator", 10_000);
 			agent.write("\r");
 			await agent.waitForScreen("Deleted the branch feat/login", 30_000);
 			// Castro moved the checkout to main itself, which is no switch made elsewhere.
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			expect(agent.screen()).not.toContain("The branch changed to main");
-			expect(readTask(project, "login")).toMatchObject({
-				status: "finished",
-				state: { sections: { outcome: "Merged as #7" } },
-			});
-			expect(listIdeas(ideasDir(project))).toMatchObject([{ status: "done" }]);
+			expect(task(kalfa, "login")?.status).toBe("closed");
 			agent.write("\x04");
 			await agent.waitForExit();
 		} finally {
@@ -121,14 +114,17 @@ describe("tasks", () => {
 		}
 	});
 
-	test("castro idea notes an idea for the folder's project, or a general one", async ({ sandbox }) => {
-		const project = repository(sandbox, "main-work");
-		const added = await sandbox.run(["idea", "Let", "the", "orchestrator", "start", "agents"]);
+	test("castro note keeps a note for the folder's project, or for every one", async ({ sandbox, kalfa }) => {
+		repository(sandbox, "main-work");
+		const added = await sandbox.run(["note", "Let", "the", "orchestrator", "start", "agents"]);
 		expect(added.status, added.stderr).toBe(0);
-		expect(added.stdout).toContain('Added the idea "Let the orchestrator start agents".');
-		expect(listIdeas(ideasDir(project)).map((idea) => idea.title)).toEqual(["Let the orchestrator start agents"]);
-		const general = await sandbox.run(["idea", "--general", "A new tool"]);
+		expect(added.stdout).toContain('Added the note "Let the orchestrator start agents".');
+		const general = await sandbox.run(["note", "--general", "A new tool"]);
 		expect(general.status, general.stderr).toBe(0);
-		expect(readdirSync(generalIdeasDir(sandbox.home))).toEqual(["a-new-tool.md"]);
+		expect(general.stdout).toContain('Added the note "A new tool" for every project.');
+		expect(notes(kalfa).map(({ title, state }) => [title, state])).toEqual([
+			["A new tool", "inbox"],
+			["Let the orchestrator start agents", "inbox"],
+		]);
 	});
 });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { HistoryView } from "../history/history-view.ts";
 import { readMessages } from "../history/messages.ts";
-import { resultsText, taskNames } from "../history/reading.ts";
+import { resultsText } from "../history/reading.ts";
 import { scanInBackground } from "../history/scan-in-background.ts";
 import { searchHistory } from "../history/search.ts";
 import { SessionIndex, type SessionMatches } from "../history/session-index.ts";
@@ -76,7 +76,6 @@ async function showHistory(ctx: ExtensionCommandContext, project: string, words:
 							ready: scanned,
 							search: (typed, inAll, width) => search(project, exclude, typed, inAll, width, true),
 							messages: readMessages,
-							taskName: taskNames(),
 							projectName: projectLabel,
 						},
 						resume: (session) => resume(session, after),
@@ -120,7 +119,6 @@ export function historyInterface(pi: ExtensionAPI): void {
 				results
 					? resultsText(results, {
 							now: Date.now(),
-							taskName: taskNames(),
 							...(all ? { projectName: projectLabel } : {}),
 						})
 					: "/history needs words to search for",

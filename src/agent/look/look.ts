@@ -81,7 +81,7 @@ export class Look {
 	plan: Plan | undefined;
 	/** The key that moves the command the agent waits on to the background, once there is one. */
 	moveKey: string | undefined;
-	footFacts: () => Omit<FootFacts, "place"> = () => ({ waiting: 0, background: 0, lessons: 0 });
+	footFacts: () => Omit<FootFacts, "place"> = () => ({ waiting: 0, background: 0 });
 	about: (() => About) | undefined;
 	readonly #paths = new PathResolver();
 	readonly #link = linkerFor(this.#paths, () => [this.screen.sessionManager.getCwd()]);

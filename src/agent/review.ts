@@ -64,7 +64,7 @@ export async function reviewList(): Promise<ReviewList> {
 		const first = theTask[0];
 		targets.push({
 			kind: "task",
-			name: task.name,
+			name: task.id,
 			base: first.start,
 			turns: theTask.length,
 			sessions,

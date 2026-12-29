@@ -9,6 +9,7 @@ import { fileSessionsSource } from "../sessions/source.ts";
 import { projectTasks } from "../sessions/task-start.ts";
 import { readSettings } from "../settings.ts";
 import { PROCESS_TITLE, recordRunningVersion } from "../setup/running.ts";
+import { loadTasks } from "../tasks/tasks.ts";
 import { standStill } from "../tui/motion.ts";
 import { Paint, tonesOf } from "../tui/tones.ts";
 
@@ -30,7 +31,10 @@ export async function runSessions(args: string[]): Promise<void> {
 		return;
 	}
 	if (args.includes("--list") || !process.stdin.isTTY || !process.stdout.isTTY) {
-		await confirmOpenSessions();
+		await Promise.all([
+			confirmOpenSessions(),
+			loadTasks().catch((error: Error) => console.error(`castro sessions: the tasks are not known: ${error.message}`)),
+		]);
 		const lines = listLines(openSessions(), projectTasks());
 		console.log(lines.length > 0 ? lines.join("\n") : "No open sessions.");
 		return;

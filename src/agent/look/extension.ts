@@ -11,14 +11,13 @@ import { ago } from "../../history/briefing.ts";
 import { sessionLine } from "../../history/session-facts.ts";
 import { goToSession } from "../../sessions/actions.ts";
 import { titleOf } from "../../sessions/overview.ts";
-import { goal, openTasks, progress, type Task } from "../../tasks/tasks.ts";
+import { onTasksKnown, openTasks, progress, type Task } from "../../tasks/tasks.ts";
 import { counted, parseDiff } from "../../tui/change.ts";
 import { keySign } from "../../tui/key-signs.ts";
 import { MOVE_TO_BACKGROUND, TOGGLE_ASK, TOGGLE_UNFOCUSED } from "../agent-keys.ts";
 import { editorHasFocus } from "../agent-tui.ts";
 import { backgroundCommands } from "../background-tools.ts";
 import { Elsewhere } from "../elsewhere.ts";
-import { lessonQueue } from "../lesson-session.ts";
 import { onRecentSessions } from "../memory.ts";
 import { currentOpenSession, onOpenSessionChange } from "../open-session.ts";
 import { isOwnOverlay } from "../own-overlays.ts";
@@ -84,17 +83,17 @@ class Turn {
 
 function homeTask(task: Task, now: number): HomeTask {
 	const { done, total } = progress(task);
-	return { name: task.name, done, total, goal: goal(task) || "no goal yet", when: ago(task.worked, now) };
+	return { name: task.id, done, total, goal: task.goal, when: ago(task.worked, now) };
 }
 
-/** The open tasks, that of the branch first, then by when they were last worked on. */
+/** The open tasks, the session's own first, then by when they were last worked on. */
 function homeTasks(): HomeTask[] {
-	const { project, branch } = taskSession;
+	const { project } = taskSession;
 	if (!project) return [];
-	const rank = (task: Task) => (branch !== undefined && task.branches.includes(branch) ? 0 : 1);
+	const own = taskSession.current()?.id;
 	const now = Date.now();
 	return openTasks(project)
-		.sort((a, b) => rank(a) - rank(b) || b.worked - a.worked)
+		.sort((a, b) => Number(b.id === own) - Number(a.id === own) || b.worked - a.worked)
 		.slice(0, MOST_TASKS)
 		.map((task) => homeTask(task, now));
 }
@@ -177,10 +176,8 @@ function landingKeys(look: Look, data: string): boolean {
 
 /** Makes a task the session's, and has the agent carry on with it. */
 async function carryOn(look: Look, name: string, message: string): Promise<void> {
-	const { project } = taskSession;
-	const task = project && openTasks(project).find((each) => each.name === name);
 	try {
-		if (task && taskSession.current()?.id !== task.id) await taskSession.switchTo(task, "you");
+		await taskSession.switchTo(name);
 	} catch (error) {
 		look.told("error", (error as Error).message);
 		return;
@@ -221,7 +218,12 @@ export function castroLook(pi: ExtensionAPI): void {
 		};
 		planned();
 		look.about = () => aboutCastro(look);
-		look.landing.home = { ...look.landing.home, tasks: homeTasks(), recent: [] };
+		const showTasks = () => {
+			look.landing.home = { ...look.landing.home, tasks: homeTasks() };
+			render();
+		};
+		look.landing.home = { ...look.landing.home, recent: [] };
+		showTasks();
 		void firstName(ctx.cwd).then((you) => {
 			if (you) look.landing.home = { ...look.landing.home, you };
 			render();
@@ -239,13 +241,15 @@ export function castroLook(pi: ExtensionAPI): void {
 		look.footFacts = () => ({
 			waiting: elsewhere.waiting,
 			background: backgroundCommands().running(),
-			lessons: lessonQueue.waiting,
 		});
 		stops = [
 			() => elsewhere.dispose(),
-			onOpenSessionChange(planned),
+			onOpenSessionChange(() => {
+				planned();
+				showTasks();
+			}),
+			onTasksKnown(showTasks),
 			backgroundCommands().onChange(render),
-			lessonQueue.onChange(render),
 			onLimitWindowsChange(planned),
 			onRecentSessions((sessions) => {
 				const now = Date.now();

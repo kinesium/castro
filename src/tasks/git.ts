@@ -54,11 +54,6 @@ export function branchOf(head: string): string | undefined {
 	}
 }
 
-export function currentBranch(root: string): string | undefined {
-	const head = headFile(root);
-	return head ? branchOf(head) : undefined;
-}
-
 /** The project's default branch: the one origin's HEAD names, or else main or master, as the checkout has them. */
 export function defaultBranch(root: string): string | undefined {
 	const remote = gitSync(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);

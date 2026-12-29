@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { packageDir, workDir } from "../../build/paths.ts";
+import { kalfaProgram } from "../support/kalfa-build.ts";
 import { AGENT_READY, CastroSandbox, STARTUP_MS } from "../support/sandbox.ts";
 import { TerminalSession } from "../support/terminal.ts";
 import type { ScreenPainter, TerminalTheme } from "./terminal-image.ts";
@@ -180,7 +181,7 @@ export async function play(
 	size?: [number, number],
 ): Promise<string[]> {
 	mkdirSync(lookDir, { recursive: true });
-	const sandbox = new CastroSandbox(packageDir);
+	const sandbox = new CastroSandbox(packageDir, kalfaProgram());
 	const cwd = join(sandbox.home, "projects", "harbor");
 	const write = (root: string, files: Record<string, string>) => {
 		for (const [path, text] of Object.entries(files)) {

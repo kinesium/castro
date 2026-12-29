@@ -41,9 +41,9 @@ switch (routeCommand(args)) {
 		await runHistory(args.slice(1));
 		break;
 	}
-	case "idea": {
-		const { runIdea } = await import("./idea.ts");
-		await runIdea(args.slice(1));
+	case "note": {
+		const { runNote } = await import("./note.ts");
+		await runNote(args.slice(1));
 		break;
 	}
 	case "current-step": {
