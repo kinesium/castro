@@ -18,6 +18,8 @@ const KALFA: ReleaseSource = {
 	workflow: ".github/workflows/release.yml",
 };
 const INSTALLER = "install.sh";
+/** The first release that is a package; the one before it is only a tag. */
+const FIRST_PACKAGE = "0.2.0";
 
 /** The version that kalfa's own installer put here, if any; a kalfa linked from a checkout is none of its. */
 export function installedVersion(env: NodeJS.ProcessEnv = process.env): string | undefined {
@@ -42,7 +44,9 @@ export async function installKalfa(
 ): Promise<KalfaInstall> {
 	const env = options.env ?? process.env;
 	const release = await latestRelease(KALFA, options);
-	if (!release) throw new Error("kalfa has no release yet");
+	if (!release || compareVersions(release.version, FIRST_PACKAGE) < 0) {
+		throw new Error("kalfa has no release to install yet; /kalfa asks again any time");
+	}
 	const here = installedVersion(env);
 	if (here && compareVersions(release.version, here) <= 0) return { version: here, isNew: false };
 	const file = `kalfa-${release.version}.tar.gz`;

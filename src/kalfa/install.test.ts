@@ -62,6 +62,16 @@ it("installs the newest release with its own installer, on Castro's Node, once i
 	expect(server.requests.length).toBe(downloads + 1);
 });
 
+it("takes a release from before kalfa came as a package for none", async () => {
+	const old = await startReleasesServer({ repository: "kinesium/kalfa", latestTag: "v0.1.0", files: {} });
+	try {
+		const options = { env: { ...env(), CASTRO_RELEASES_URL: old.url } };
+		await expect(installKalfa(async () => () => {}, options)).rejects.toThrow("no release to install yet");
+	} finally {
+		await old.close();
+	}
+});
+
 it("installs nothing whose provenance does not hold", async () => {
 	const check = async () => () => {
 		throw new Error("The attestation does not verify");
