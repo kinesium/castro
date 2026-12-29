@@ -11,7 +11,6 @@ export function aTask(id: string, more: Partial<Task> = {}): Task {
 		created: 0,
 		worked: 0,
 		branches: [],
-		sessions: [],
 		steps: [],
 		file: `/memory/tasks/${id}.md`,
 		...more,

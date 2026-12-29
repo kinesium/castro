@@ -22,11 +22,12 @@ describe("castroHelp", () => {
 				"  castro sessions [--list]         Every open session, those waiting for you first, and every open task: go to a session, stop or message it, or start an agent on a task\n" +
 				"  castro history [--all] <words>   Search what this project's sessions said and ran, or with --all every project's, and how to resume each\n" +
 				"  castro note [--general] [<text>] Keep a note for this project, or for every one; without text, write it in your $EDITOR\n" +
-				"  castro doctor                    Check pi's search tools and the session history, and fix what drifted",
+				"  castro kalfa                     How agents work: which parts of kalfa they have for tasks, notes, rules and memory, or none\n" +
+				"  castro doctor                    Check pi's search tools, the session history and kalfa, and fix what drifted",
 		);
 		expect(help).not.toContain("Update pi,");
 		expect(help).toContain(
-			"Show help for install/remove/uninstall/update/rollback/import/sessions/history/note/doctor/list/config/auth/mcp",
+			"Show help for install/remove/uninstall/update/rollback/import/sessions/history/note/kalfa/doctor/list/config/auth/mcp",
 		);
 		expect(help).toContain("  castro list                      List installed extensions");
 	});

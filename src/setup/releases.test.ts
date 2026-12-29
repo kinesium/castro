@@ -91,7 +91,7 @@ describe("the newest release", () => {
 	it("says why GitHub could not be reached, after trying again", async () => {
 		await expect(
 			latestRelease(source, { env: { CASTRO_RELEASES_URL: "http://127.0.0.1:1" }, retryDelaysMs: [0, 0] }),
-		).rejects.toThrow(/^Could not reach GitHub for Castro's newest release: fetch failed \(.+\)$/);
+		).rejects.toThrow(/^Could not reach GitHub for the newest release of kinesium\/castro: fetch failed \(.+\)$/);
 	});
 
 	it("is asked for again while GitHub answers with an error of its own, three times in all", async () => {

@@ -5,8 +5,8 @@
 // message of your last exchange past about 3,000 tokens, the whole of which stays in the session carried on from.
 import { getCacheWarmingDelayMs } from "@earendil-works/pi-ai";
 import { shortSessionId } from "../history/briefing.ts";
-import { writeFrontMatter } from "../tasks/front-matter.ts";
 import { estimateTokens } from "../tokens.ts";
+import { writeFrontMatter } from "./front-matter.ts";
 
 export type HandoffReason = "threshold" | "asked" | "idle" | "switch" | "limit";
 

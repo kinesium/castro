@@ -10,6 +10,7 @@ import { registerFileTools } from "./file-tools.ts";
 import { handoffs, handoffUnderWay } from "./handoff.ts";
 import { historyInterface } from "./history.ts";
 import { kalfaInterface } from "./kalfa.ts";
+import { kalfaCommand } from "./kalfa-command.ts";
 import { castroLook } from "./look/extension.ts";
 import { linkedMarkdown } from "./markdown.ts";
 import { sessionMemory } from "./memory.ts";
@@ -30,6 +31,7 @@ export function castroExtension(pi: ExtensionAPI): void {
 	// a message as you typed it, before the handlers that add to it.
 	tasksInterface(pi);
 	kalfaInterface(pi, handoffUnderWay);
+	kalfaCommand(pi);
 	historyInterface(pi);
 	sessionMemory(pi);
 	openSession(pi);

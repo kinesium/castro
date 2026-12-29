@@ -24,9 +24,9 @@ They meet in kalfa's contract, `docs/contract.md` in its repository, which any h
 kalfa is yours to choose.
 The first interactive `castro` run asks once, and `/kalfa` changes it any time: which of kalfa's Modules are on, or none, and then Castro is a plain agent without tasks.
 Choosing it downloads kalfa's newest release, checked against its build provenance as Castro checks its own, unless the machine has a kalfa already, which Castro then uses as it is set up.
-It writes no settings of any other harness.
+Its Modules are the machine's, so what is on holds in every harness that uses kalfa, but choosing in Castro writes no other harness's settings.
 
-What Castro kept before moves into kalfa once, when you choose it and say yes to the move: `castro kalfa --import` shows it first with `--dry-run`.
+What Castro kept before moves into kalfa when you say yes to that, once kalfa is on, after a trial that says what would come; `castro kalfa move --dry-run` shows it by project.
 Castro's own files stay where they were.
 
 ## Considered Options

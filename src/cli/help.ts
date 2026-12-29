@@ -20,7 +20,8 @@ const CASTRO_COMMANDS: readonly [string, string][] = [
 		"note [--general] [<text>]",
 		"Keep a note for this project, or for every one; without text, write it in your $EDITOR",
 	],
-	["doctor", "Check pi's search tools and the session history, and fix what drifted"],
+	["kalfa", "How agents work: which parts of kalfa they have for tasks, notes, rules and memory, or none"],
+	["doctor", "Check pi's search tools, the session history and kalfa, and fix what drifted"],
 ];
 
 /** pi's help with Castro's commands in it, or undefined if text is not pi's help. */
@@ -34,7 +35,7 @@ export function castroHelp(text: string): string | undefined {
 	);
 	return text
 		.replace(line, castroLines.join("\n"))
-		.replace(PI_COMMAND_HELP_LINE, "$1update/rollback/import/sessions/history/note/doctor/");
+		.replace(PI_COMMAND_HELP_LINE, "$1update/rollback/import/sessions/history/note/kalfa/doctor/");
 }
 
 /** Rewrites pi's help as pi prints it, for the rest of this process, which pi ends once its help is printed. */

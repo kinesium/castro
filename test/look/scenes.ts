@@ -421,6 +421,35 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot("finish");
 		},
 	},
+	// Choosing how agents work, with a task and a lesson that Castro kept itself before.
+	kalfa: {
+		replies: [],
+		settings: {
+			"kalfa.json": JSON.stringify({ use: "off" }),
+			"projects/harbor-3f9a1c2e/project.json": JSON.stringify({ identity: "github.com/ana/harbor" }),
+			"projects/harbor-3f9a1c2e/tasks/tide-tables/task.md":
+				"---\nstatus: open\n---\n# tide-tables\n\n## Goal\n\nHarbor serves the tides of each quay\n",
+			"lessons/skip-waits.md": "---\nstatus: accepted\n---\n# Run the tests with STEP=0 here\n",
+		},
+		play: async (stage) => {
+			await stage.send("/kalfa");
+			await stage.until("How should agents work", 10_000);
+			await stage.wait(700);
+			await stage.shot("question");
+			await stage.press("down", "enter");
+			await stage.until("What agents work by", 10_000);
+			await stage.press("down", "down", "down", "down");
+			await stage.wait(700);
+			await stage.shot("parts");
+			await stage.press("enter");
+			await stage.until("Move them into kalfa", 20_000);
+			await stage.wait(700);
+			await stage.shot("move");
+			await stage.press("enter");
+			await stage.wait(4000);
+			await stage.shot("done");
+		},
+	},
 	// pi's other mode, whose page is the terminal's own scrollback.
 	regular: {
 		replies: [...SLIDING, QUESTIONS],

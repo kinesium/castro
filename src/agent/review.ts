@@ -6,8 +6,10 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { CastermApi, castermPlace } from "../casterm/api.ts";
 import { type RevertedInReview, type ReviewSpec, showReview, takeReverts } from "../casterm/editor.ts";
-import { type LeftOut, type TurnRecord, turnsOfSession } from "../checkpoints/checkpoints.ts";
+import { checkpointedSessions, type LeftOut, type TurnRecord, turnsOfSession } from "../checkpoints/checkpoints.ts";
+import { earlierTasks } from "../kalfa/earlier.ts";
 import { log } from "../log.ts";
+import type { Task } from "../tasks/tasks.ts";
 import { sessionTurns } from "./checkpoint-turns.ts";
 import { LOCATION_PREFIX, trailingLocationLine } from "./location-line.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
@@ -46,7 +48,7 @@ export async function reviewList(): Promise<ReviewList> {
 	const open = sessionTurns.open;
 	const mine = await turnsOfSession(root, session);
 	const task = taskSession.current();
-	const theTask = task ? await turnsOfTask(root, task.id, [...task.sessions, session]) : [];
+	const theTask = task ? await turnsOfTask(root, checkpointIds(task)) : [];
 	const last = mine.at(-1);
 	const targets: ReviewTarget[] = [];
 	if (open?.start) {
@@ -93,12 +95,19 @@ export async function reviewList(): Promise<ReviewList> {
 	return { rows, leftOut };
 }
 
+/** The ids that checkpoints name a task by: its own, and the one Castro gave it before kalfa kept the tasks. */
+function checkpointIds({ id, project }: Task): Set<string> {
+	const earlier = [...earlierTasks(project)].flatMap(([earlierId, { name }]) => (name === id ? [earlierId] : []));
+	return new Set([id, ...earlier]);
+}
+
 /** A task's turns in every session that worked on it, the oldest first. */
-async function turnsOfTask(root: string, task: string, sessions: string[]): Promise<TurnRecord[]> {
-	const turns = await Promise.all([...new Set(sessions)].map((session) => turnsOfSession(root, session)));
+async function turnsOfTask(root: string, ids: ReadonlySet<string>): Promise<TurnRecord[]> {
+	const sessions = (await checkpointedSessions(root)).filter(({ tasks }) => tasks.some((task) => ids.has(task)));
+	const turns = await Promise.all(sessions.map(({ session }) => turnsOfSession(root, session)));
 	return turns
 		.flat()
-		.filter((turn) => turn.task === task)
+		.filter(({ task }) => task !== undefined && ids.has(task))
 		.sort((a, b) => a.started - b.started);
 }
 

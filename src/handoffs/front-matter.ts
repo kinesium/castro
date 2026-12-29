@@ -1,7 +1,7 @@
-// The header Castro keeps atop the Markdown files of tasks and ideas (the spec's "Tasks and sessions" and "Ideas"): one
-// `key: value` per line between two `---` lines, as front matter is in Markdown elsewhere. A value is plain text, or
-// JSON where plain text would not do, such as a list, so the header reads as YAML too. You may edit the files, so
-// reading is lenient: a line it does not understand is left out, and a file without a header has an empty one.
+// The header atop the Markdown files Castro keeps, which are handoffs, and were tasks, ideas and lessons before kalfa
+// had them: one `key: value` per line between two `---` lines, as front matter is in Markdown elsewhere. A value is
+// plain text, or JSON where plain text would not do, such as a list, so the header reads as YAML too. You may edit the
+// files, so reading is lenient: a line it does not understand is left out, and a file without a header has an empty one.
 
 export type HeaderValue = string | string[];
 export type Header = Record<string, HeaderValue>;

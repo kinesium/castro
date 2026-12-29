@@ -31,8 +31,6 @@ export interface Task {
 	worked: number;
 	finished?: number;
 	branches: string[];
-	/** The sessions of this machine that work on it, by their ids. */
-	sessions: string[];
 	steps: Step[];
 	/** What comes next, in one line. */
 	next?: string;
@@ -55,7 +53,6 @@ interface KalfaTask {
 	record: string;
 	next?: string;
 	live?: { steps: Step[] };
-	sessions?: { host: string; id: string }[];
 	/** The project's key, as github.com/kinesium/castro, and its folder. */
 	project?: string;
 	folder?: string;
@@ -117,7 +114,6 @@ function taskOf(task: KalfaTask, project: string): Task {
 		worked: Date.parse(task.updated),
 		...(finished && { finished: Date.parse(finished) }),
 		branches: task.branches,
-		sessions: (task.sessions ?? []).map(({ id }) => id),
 		steps: task.live?.steps ?? [],
 		...(task.next && { next: task.next }),
 		file: task.record,

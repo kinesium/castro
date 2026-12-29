@@ -18,8 +18,22 @@ export function kalfaChoice(home: string = homedir()): KalfaChoice | undefined {
 	return use === "on" || use === "off" ? use : undefined;
 }
 
+function write(changes: { use?: KalfaChoice; moved?: string }, home: string): void {
+	const next = { ...readJsonObject(choiceFile(home)), ...changes };
+	writeFileAtomically(choiceFile(home), `${JSON.stringify(next, null, "\t")}\n`);
+}
+
 export function chooseKalfa(use: KalfaChoice, home: string = homedir()): void {
-	writeFileAtomically(choiceFile(home), `${JSON.stringify({ use }, null, "\t")}\n`);
+	write({ use }, home);
+}
+
+/** Whether what Castro kept itself before was moved into kalfa (src/kalfa/earlier.ts), so it is not offered again. */
+export function hasMoved(home: string = homedir()): boolean {
+	return typeof readJsonObject(choiceFile(home))?.moved === "string";
+}
+
+export function markMoved(home: string = homedir()): void {
+	write({ moved: new Date().toISOString() }, home);
 }
 
 /** Whether sessions work by it: you chose it, and it is there. */

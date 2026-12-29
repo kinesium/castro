@@ -26,6 +26,8 @@ export function askingRows(tones: Tones, wide: number, asks: string, body: Row[]
 export interface Choosing {
 	asks: string;
 	answers: readonly string[];
+	/** What each answer means, where that is said. */
+	about?: readonly (string | undefined)[];
 	/** The answer you are on. */
 	at: number;
 	/** How many answers show at most. */
@@ -36,7 +38,7 @@ export interface Choosing {
 /** A question and its answers, as many of them as there is room for around the one you are on. */
 export function choosingRows(
 	{ tones, motion, wide }: { tones: Tones; motion: Motion; wide: number },
-	{ asks, answers, at, most, pick }: Choosing,
+	{ asks, answers, about = [], at, most, pick }: Choosing,
 ): Row[] {
 	const room = Math.max(1, wide - 2 * HOLLOW_SIDE);
 	const from = Math.max(0, Math.min(at - Math.floor(most / 2), answers.length - most));
@@ -45,7 +47,7 @@ export function choosingRows(
 		.flatMap((label, place) =>
 			choiceRows(
 				{ tones, motion, room },
-				{ label: plain(label) },
+				{ label: plain(label), about: about[from + place] },
 				from + place,
 				from + place === at,
 				() => pick(from + place),
@@ -63,6 +65,8 @@ export function choosingRows(
 export interface QuestionOptions {
 	asks: string;
 	answers: readonly string[];
+	/** What each answer means, where that is said. */
+	about?: readonly (string | undefined)[];
 	paint: () => Paint;
 	requestRender: () => void;
 	/** The answer you picked, or nothing where you leave the question. */
@@ -99,8 +103,8 @@ export class QuestionView implements Component {
 
 	render(wide: number): string[] {
 		const { tones, mode } = this.#options.paint();
-		const { asks, answers, done } = this.#options;
-		const choosing = { asks, answers, at: this.#at, most: answers.length, pick: done };
+		const { asks, answers, about, done } = this.#options;
+		const choosing = { asks, answers, about, at: this.#at, most: answers.length, pick: done };
 		return textLines(choosingRows({ tones, motion: this.#motion, wide }, choosing), wide, mode);
 	}
 }

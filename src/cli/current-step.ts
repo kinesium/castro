@@ -1,11 +1,13 @@
 // castro __current: what castro update, castro update --from and castro rollback run with the version that becomes
 // current, so it sets up what changes with the version: the links that give pi its ripgrep and fd, and your pi packages
-// installed for its Node (ADR-0022). It never asks. It also takes back what earlier versions of Castro put into other
-// tools. Not meant for people.
+// installed for its Node (ADR-0022), and kalfa's own part for Castro, which names that Node. It never asks. It also
+// takes back what earlier versions of Castro put into other tools. Not meant for people.
 import { useCastrosNpm } from "../agent/castro-npm.ts";
 import { useCastrosPackageFolders } from "../agent/castro-package-folders.ts";
 import { installYourPackages } from "../agent/castro-package-installs.ts";
 import { pointPackagesAtCastro } from "../agent/package-environment.ts";
+import { usesKalfa } from "../kalfa/choice.ts";
+import { setUpForCastro } from "../kalfa/choosing.ts";
 import { log } from "../log.ts";
 import { leaveOtherTools } from "../setup/earlier-versions.ts";
 import { linkThisVersionsSearchTools } from "../setup/search-tools.ts";
@@ -28,6 +30,9 @@ export async function runCurrentStep(): Promise<void> {
 		useCastrosPackageFolders();
 		pointPackagesAtCastro();
 		await installYourPackages(say);
+	});
+	await step("Setting kalfa up for this version", async () => {
+		if (usesKalfa()) await setUpForCastro();
 	});
 	await step("Taking back what earlier versions of Castro put into other tools", () => leaveOtherTools(say));
 }

@@ -1,5 +1,7 @@
 # Castro is the harness and its workflow alone
 
+Partly superseded by [ADR-0031](0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md): the workflow is kalfa's, and Castro keeps no tasks and lessons of its own.
+
 Castro brought a Neovim of its own, with its plugins, language servers and debug adapters, wrote the keys of WezTerm, herdr, Neovim and pi from one keymap, came with a herdr plugin, and gave the agent tools to run, drive and debug apps.
 [ADR-0027](0027-castro-is-the-workflow-and-casterm-its-terminal.md) made Casterm its terminal and left open when those go: once Casterm is where the work is done every day.
 It is now, and it has an editor with language servers, runs, a browser and a debugger, which every agent in it can use.

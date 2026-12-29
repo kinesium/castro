@@ -5,12 +5,14 @@ import { KalfaError, startKalfa } from "./program.ts";
 
 const PROTOCOL = 1;
 
-/** What Castro can, and what it does itself, so kalfa's Modules for it stay out. */
+/** What Castro does itself, so kalfa's Modules for it stay out. */
+export const CASTROS_DUTIES: readonly string[] = ["context-renewal", "usage", "work-view"];
+
 const SAID = {
 	protocol: PROTOCOL,
 	harness: "castro",
 	can: ["context-injection", "command-block", "turn-stop", "turn-end", "compaction", "transcript", "skills"],
-	does: ["context-renewal", "usage", "work-view"],
+	does: CASTROS_DUTIES,
 };
 
 /** The session Castro asks for. */

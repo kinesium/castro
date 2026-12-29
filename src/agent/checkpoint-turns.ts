@@ -17,9 +17,10 @@ import {
 	type TurnRecord,
 } from "../checkpoints/checkpoints.ts";
 import { textOf } from "../history/session-facts.ts";
+import { earlierTasks } from "../kalfa/earlier.ts";
 import { log } from "../log.ts";
 import { processFolder } from "../processes.ts";
-import { findTask } from "../tasks/tasks.ts";
+import { findTask, loadTasks } from "../tasks/tasks.ts";
 import { folderOnly, type Workspace, workspaceOf } from "../workspace.ts";
 import { taskSession } from "./task-session.ts";
 
@@ -122,10 +123,14 @@ class SessionTurns {
 		this.#pruned.add(workspace.root);
 		try {
 			const now = Date.now();
+			// Known before anything goes, and not in question where kalfa does not answer, which ends this.
+			await loadTasks();
+			const earlier = earlierTasks(workspace.projectDir);
 			for (const facts of await checkpointedSessions(workspace.root)) {
 				if (facts.session === session || !(now - facts.time > CHECKPOINTS_KEPT_MS)) continue;
 				const kept = facts.tasks.some((id) => {
-					const task = findTask(workspace.projectDir, id);
+					const before = earlier.get(id);
+					const task = findTask(workspace.projectDir, before?.name ?? id) ?? before;
 					return task && (task.status === "open" || now - (task.finished ?? 0) < CHECKPOINTS_KEPT_MS);
 				});
 				if (kept) continue;

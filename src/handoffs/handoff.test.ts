@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseFrontMatter } from "../tasks/front-matter.ts";
 import { estimateTokens } from "../tokens.ts";
+import { parseFrontMatter } from "./front-matter.ts";
 import {
 	AWAY_MS,
 	compactionSummary,

@@ -61,7 +61,6 @@ describe("tasks", () => {
 								{ text: "two", done: false },
 							],
 						},
-						sessions: [{ host: "castro", id: "s1" }],
 						next: "The total",
 					}),
 					listed("reef", { project: "github.com/kinesium/reef", updated: "2026-12-06T10:00:00.000Z" }),
@@ -77,7 +76,6 @@ describe("tasks", () => {
 			["gone", "", "gone"],
 		]);
 		expect(findTask(known.projectDir, "cart")).toMatchObject({
-			sessions: ["s1"],
 			next: "The total",
 			worked: Date.parse("2026-12-05T10:00:00.000Z"),
 			file: "/memory/tasks/cart.md",

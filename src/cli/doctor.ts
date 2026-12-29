@@ -4,6 +4,9 @@ import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sessionIndexFile } from "../history/session-index.ts";
+import { kalfaChoice } from "../kalfa/choice.ts";
+import { setUpForCastro } from "../kalfa/choosing.ts";
+import { findKalfa, kalfaJson } from "../kalfa/program.ts";
 import { log } from "../log.ts";
 import { readSettings } from "../settings.ts";
 import { castroAgentDir } from "../setup/agent-dir.ts";
@@ -12,12 +15,14 @@ import { type Finding, linkThisVersionsSearchTools } from "../setup/search-tools
 const USAGE = `Usage: castro doctor
 Checks where Castro keeps state that can drift, says what it found, and fixes it:
   - pi's ripgrep and fd, linked to Castro's own
-  - the space the session files and the history index take, and how long they are kept`;
+  - the space the session files and the history index take, and how long they are kept
+  - kalfa, where agents work by it, and what it needs on this Mac`;
 
 /** Each check, by what it looks at. */
 const CHECKS: readonly [string, () => Promise<Finding>][] = [
 	["agent search tools", checkSearchTools],
 	["session history", checkSessionHistory],
+	["kalfa", checkKalfa],
 ];
 
 async function checkSearchTools(): Promise<Finding> {
@@ -85,6 +90,16 @@ async function checkSessionHistory(): Promise<Finding> {
 		fixed: false,
 		message: `${sessions.files} session ${sessions.files === 1 ? "file takes" : "files take"} ${sizeText(sessions.bytes)}, and the history index ${sizeText(index)}, keeping ${indexMonths} months of them; ${kept}`,
 	};
+}
+
+/** Which kalfa agents work by, with what its Modules need beside settings put down again. */
+async function checkKalfa(): Promise<Finding> {
+	if (kalfaChoice() !== "on") return { ok: true, fixed: false, message: "off, so Castro is a plain agent" };
+	const program = findKalfa();
+	if (!program) return { ok: false, fixed: false, message: "it is on, and not on this Mac; castro kalfa installs it" };
+	const { version } = await kalfaJson<{ version: string }>(["setup", "doctor"], { cwd: homedir() });
+	await setUpForCastro();
+	return { ok: true, fixed: false, message: `${version}, at ${program.path}` };
 }
 
 export async function runDoctor(args: string[]): Promise<void> {

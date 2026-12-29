@@ -3,8 +3,8 @@
 // or its last exchange when it did not hand off, or the messages around one of its entries. A reading is capped at about
 // 1,500 tokens, with where to read on.
 import { readFileSync } from "node:fs";
+import { parseFrontMatter } from "../handoffs/front-matter.ts";
 import { handoffFile } from "../handoffs/handoff-file.ts";
-import { parseFrontMatter } from "../tasks/front-matter.ts";
 import { homePath } from "../tui/home-path.ts";
 import { ago, shortSessionId } from "./briefing.ts";
 import { type HistoryMessage, messageLine, messagesAround, readMessages } from "./messages.ts";
