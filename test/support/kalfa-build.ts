@@ -16,7 +16,7 @@ declare module "vitest" {
 }
 
 const REPOSITORY = "https://github.com/kinesium/kalfa.git";
-const COMMIT = "981b4dc3158635633b7e76fd351f381bd7040902";
+const COMMIT = "55ba4252c681fbbff31ec67e42f9b005f778e1a0";
 
 /** The kalfa.mjs of the pinned commit, which it builds first where it is not there yet. */
 export function kalfaProgram(): string {
