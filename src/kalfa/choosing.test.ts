@@ -109,6 +109,17 @@ describe("choosing how agents work", () => {
 		expect(await chooseWorkflow(you([undefined]).asker, home)).toBe(false);
 		expect(kalfaChoice(home)).toBe("off");
 	});
+
+	it("can be turned off while kalfa does not answer, and is left as it is unless you say so", async () => {
+		kalfaWith({ "setup modules": { refuses: "its settings cannot be read" } });
+		chooseKalfa("on", home);
+		const { asker, asked } = you([undefined, "off"]);
+		expect(await chooseWorkflow(asker, home)).toBe(false);
+		expect(kalfaChoice(home)).toBe("on");
+		expect(asked[0]?.question).toBe("kalfa does not answer: its settings cannot be read");
+		expect(await chooseWorkflow(asker, home)).toBe(true);
+		expect(kalfaChoice(home)).toBe("off");
+	});
 });
 
 describe("what Castro kept before kalfa did", () => {

@@ -43,7 +43,10 @@ const titlesOn = (modules: readonly KalfaModule[]): string =>
 /** Asks how agents should work, and sets that up; says whether anything changed. */
 export async function chooseWorkflow(asker: Asker, home: string = homedir()): Promise<boolean> {
 	const isOn = usesKalfa(home);
-	const here = findKalfa(process.env, home) ? await loadModules(home) : undefined;
+	const here = findKalfa(process.env, home)
+		? await loadModules(home).catch((error: Error) => ({ fault: error.message }))
+		: undefined;
+	if (here && "fault" in here) return await askWithoutAnswer(asker, here.fault, home);
 	const first: Answer = isOn
 		? { value: "keep", label: "Leave it as it is", about: titlesOn(here ?? []) }
 		: here
@@ -75,6 +78,20 @@ export async function chooseWorkflow(asker: Asker, home: string = homedir()): Pr
 			if (!isOn) chooseKalfa("off", home);
 			return false;
 	}
+}
+
+/** Asks whether to go on with a kalfa that does not answer, which could not be turned off otherwise. */
+async function askWithoutAnswer(asker: Asker, fault: string, home: string): Promise<boolean> {
+	log("kalfa", `it does not say which Modules there are: ${fault}`);
+	const answer = await asker.ask(`kalfa does not answer: ${fault}`, [
+		{ value: "later", label: "Leave it as it is", about: "/kalfa asks again any time" },
+		{ value: "off", label: "None", about: PLAIN },
+	]);
+	if (answer !== "off") return false;
+	const wasOn = usesKalfa(home);
+	chooseKalfa("off", home);
+	asker.say(PLAIN);
+	return wasOn;
 }
 
 async function turnOn(
@@ -110,7 +127,11 @@ export async function setUpForCastro(home: string = homedir()): Promise<void> {
 async function offerMove(asker: Asker, home: string): Promise<void> {
 	if (hasMoved(home) || earlierCount(home) === 0) return;
 	const trial = await moveEarlier(true, home);
-	if (trial.added.length > 0) {
+	const tellLeft = ({ left }: MoveReport) => {
+		for (const { kind, id, why } of left) asker.say(`The ${kind} ${id} stayed behind: ${why}`);
+	};
+	if (trial.added.length === 0) tellLeft(trial);
+	else {
 		const answer = await asker.ask("Castro kept your tasks, ideas and lessons itself before. Move them into kalfa?", [
 			{ value: "move", label: "Move them", about: `${countedMove(trial)}. Castro's own files stay where they are` },
 			{ value: "later", label: "Not now", about: "/kalfa moves them any time" },
@@ -120,7 +141,7 @@ async function offerMove(asker: Asker, home: string): Promise<void> {
 		const moved = await moveEarlier(false, home);
 		log("kalfa", `moved in ${countedMove(moved)} of ${projectDirs(home).length} projects`);
 		asker.say(`Moved into kalfa: ${countedMove(moved)}`);
-		for (const { kind, id, why } of moved.left) asker.say(`The ${kind} ${id} stayed behind: ${why}`);
+		tellLeft(moved);
 	}
 	markMoved(home);
 }

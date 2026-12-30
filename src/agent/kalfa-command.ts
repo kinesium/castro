@@ -57,6 +57,9 @@ export function kalfaCommand(pi: ExtensionAPI): void {
 			const said: string[] = [];
 			try {
 				if (!(await chooseWorkflow(overThePage(ctx, said)))) return;
+				// pi starts no session anew while the agent works.
+				if (!ctx.isIdle()) ctx.ui.notify("It holds once this run ends.", "info");
+				while (!ctx.isIdle()) await ctx.waitForIdle();
 				await ctx.reload();
 				// In the place of what pi says of the reload, on the page, as the context is of the runtime before it.
 				if (said.length > 0) currentLook()?.told("said", said.join("\n"));
