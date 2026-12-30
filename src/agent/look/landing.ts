@@ -3,7 +3,7 @@
 // you look: to the pointer, to a task you go to, and down into the box as soon as you write.
 import type { Color, TuiMouseEvent } from "@earendil-works/pi-tui";
 import { cut, filled, Joined, type Line, mark, type Row, row, run, width, wrapped } from "../../tui/ink.ts";
-import { Lamp, Light, lit, middle, type Place, type Word, wayThrough, wordFor } from "../../tui/lamp.ts";
+import { isInO, Lamp, Light, lit, middle, type Place, type Word, wayThrough, wordFor } from "../../tui/lamp.ts";
 import { inLight } from "../../tui/light.ts";
 import { breath, type Motion } from "../../tui/motion.ts";
 import { mixed, type Paint, type Tones } from "../../tui/tones.ts";
@@ -329,6 +329,8 @@ export class Landing {
 		const reach = DOTS.reach + Math.max(0, view.width - 110) / 8;
 		const light = word && this.#lightOf(place, word, { x: LEFT, y: top * 2 });
 		const lampAt = { column: Math.floor(place.x), line: Math.floor(place.y / 2) };
+		// In the O, also on its way in or out, the lamp is the light of the ring, and nothing shows in the hole.
+		const isInside = isHome || (word !== undefined && isInO(word, lampAt.column - LEFT, lampAt.line - top));
 		for (let line = from; line < Math.min(above, room.lines); line++) {
 			const joined = new Joined();
 			for (let column = 0; column < view.width; column++) {
@@ -343,8 +345,7 @@ export class Landing {
 					joined.add(glyph, ink(shade + (1 - rest) * falls + burns), { mark: true });
 					continue;
 				}
-				// At home the lamp is the O, whose ring burns, and there is nothing in it.
-				if (!isHome && column === lampAt.column && line === lampAt.line) {
+				if (!isInside && column === lampAt.column && line === lampAt.line) {
 					joined.add("◆", mixed(tones.ground, tones.lamp, power), { mark: true });
 					continue;
 				}
