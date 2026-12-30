@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { thisPackageDir } from "./castro-package.ts";
-import { currentPlatform, NODE } from "./runtimes.ts";
+import { currentPlatform, extractedFolder, NODE } from "./runtimes.ts";
 import {
 	type Installable,
 	type InstallItselfOptions,
@@ -68,9 +68,9 @@ else process.exit(Number(process.env.EXIT ?? 0));
 	return dir;
 }
 
-/** A mirror with a Node 1.2.3 for this Mac, which runs this test's Node, and the SHA-256 of its download. */
+/** A mirror with a Node 1.2.3 for this machine, which runs this test's Node, and the SHA-256 of its download. */
 function nodeMirror(): { mirror: string; sha256: string } {
-	const folder = join(root, "build", nodeFile.replace(/\.tar\.xz$/, ""), "bin");
+	const folder = join(root, "build", extractedFolder(nodeFile), "bin");
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(
 		join(folder, "node"),
@@ -79,13 +79,7 @@ function nodeMirror(): { mirror: string; sha256: string } {
 	chmodSync(join(folder, "node"), 0o755);
 	const archive = join(root, "mirror", "v1.2.3", nodeFile);
 	mkdirSync(join(root, "mirror", "v1.2.3"), { recursive: true });
-	const tar = spawnSync("/usr/bin/tar", [
-		"-cJf",
-		archive,
-		"-C",
-		join(root, "build"),
-		nodeFile.replace(/\.tar\.xz$/, ""),
-	]);
+	const tar = spawnSync("/usr/bin/tar", ["-caf", archive, "-C", join(root, "build"), extractedFolder(nodeFile)]);
 	expect(tar.status, tar.stderr?.toString()).toBe(0);
 	return {
 		mirror: pathToFileURL(join(root, "mirror")).href,

@@ -10,6 +10,7 @@ import {
 	openSessions,
 	processFacts,
 	removeOpenSession,
+	startSlackMs,
 	writeOpenSession,
 } from "./open-sessions.ts";
 
@@ -61,17 +62,17 @@ describe("openSessions", () => {
 
 	it("confirms each agent once, all in one ask, and forgets a pid another program reused", async () => {
 		const dir = home();
-		writeOpenSession(record(101, 5000), dir);
-		writeOpenSession(record(102, 5000), dir);
-		writeOpenSession(record(103, 5000), dir);
-		// castros that started at 5000 run as 101 and 103; 102 is some other program now.
-		const ps = castros([101, 103], 5000);
+		writeOpenSession(record(101, 100_000), dir);
+		writeOpenSession(record(102, 100_000), dir);
+		writeOpenSession(record(103, 100_000), dir);
+		// castros that started at 100,000 run as 101 and 103; 102 is some other program now.
+		const ps = castros([101, 103], 100_000);
 		const liveness = new Liveness(ps.facts, () => true);
 		expect(await confirmOpenSessions(dir, liveness)).toBe(true);
 		expect(ps.asked()).toBe(1);
 		expect(openSessions(dir, liveness).map((open) => open.pid)).toEqual([101, 103]);
 		// A record written before the castro that has its pid now started is an earlier agent's.
-		writeOpenSession(record(103, 2000), dir);
+		writeOpenSession(record(103, 100_000 - startSlackMs() - 1), dir);
 		expect(await confirmOpenSessions(dir, liveness)).toBe(true);
 		expect(openSessions(dir, liveness).map((open) => open.pid)).toEqual([101]);
 		expect(await confirmOpenSessions(dir, liveness)).toBe(false);

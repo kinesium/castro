@@ -42,13 +42,13 @@ function repository(name: string): string {
 }
 
 describe("workspaceOf", () => {
-	it("is the checkout holding a folder, whatever its case or the links on the way", () => {
+	it("is the checkout holding a folder, whatever the links on the way, and its case on a Mac", () => {
 		const repo = repository("Repo");
 		symlinkSync(repo, join(root, "link"));
 		const workspace = workspaceOf(join(repo, "src"), root);
 		expect(workspace.root).toBe(repo);
 		expect(workspaceOf(join(root, "link", "src"), root).root).toBe(repo);
-		expect(workspaceOf(join(root, "REPO", "SRC"), root).root).toBe(repo);
+		if (process.platform === "darwin") expect(workspaceOf(join(root, "REPO", "SRC"), root).root).toBe(repo);
 	});
 
 	it("is the folder itself outside git, which is a project of its own", () => {

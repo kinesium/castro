@@ -1,4 +1,4 @@
-// npm run pin-node: pins the SHA-256 of the macOS downloads of the Node in .node-version into build/node/<version>.json.
+// npm run pin-node: pins the SHA-256 of each platform's download of the Node in .node-version into build/node/<version>.json.
 // The hashes come from nodejs.org's SHASUMS256.txt, whose signature must verify against Node's release keys, fetched
 // from GitHub, so a tampered download is caught even if one of the two hosts is compromised.
 // Needs gpg; Castro's installs only compare downloads against these pinned hashes.

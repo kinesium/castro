@@ -150,13 +150,13 @@ async function upgradeNode(major: boolean): Promise<Upgrade | undefined> {
 	if (!major) {
 		return {
 			title: `Upgrade Node from ${current} to ${latest.version}`,
-			body: `Moves Castro to ${notes}, pinned with the SHA-256 of its macOS downloads from its signed SHASUMS256.txt.`,
+			body: `Moves Castro to ${notes}, pinned with the SHA-256 of its downloads from its signed SHASUMS256.txt.`,
 		};
 	}
 	return {
 		title: `Move Node from ${current} to ${latest.version}, a new major version`,
 		body: [
-			`Moves Castro to ${notes}, pinned with the SHA-256 of its macOS downloads from its signed SHASUMS256.txt.`,
+			`Moves Castro to ${notes}, pinned with the SHA-256 of its downloads from its signed SHASUMS256.txt.`,
 			"",
 			WAITS,
 			"Before merging: move `@types/node` with it, as Dependabot leaves its major versions to you, and try it as a `castro update` from a release on the current major version and a `castro rollback`, with pi packages that have compiled parts, which install again into the new major version's folders (ADR-0022).",
@@ -178,7 +178,7 @@ async function upgradeSearchTools(): Promise<Upgrade | undefined> {
 	if (moved.length === 0) return undefined;
 	return {
 		title: "Upgrade the tools pi searches with",
-		body: `Moves ${moved.join(", and ")}, pinned with the SHA-256 GitHub recorded for the macOS downloads.`,
+		body: `Moves ${moved.join(", and ")}, pinned with the SHA-256 GitHub recorded for the downloads.`,
 	};
 }
 

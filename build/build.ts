@@ -5,8 +5,8 @@
 //   bin/castro.js    the castro launcher
 //   bin/npm          npm on Castro's own Node, for pi's package installs
 //   pi/              laid out like pi's npm package, with pi's version and a piConfig that names it castro;
-//                    its dist/bundle holds pi and Castro, built by pi's own build script, and pi-tui's native helper
-//                    for macOS, which reads the clipboard and the modifier keys
+//                    its dist/bundle holds pi and Castro, built by pi's own build script, and pi-tui's native helpers
+//                    for macOS and Linux, which read the clipboard, and on macOS the modifier keys
 //   node_modules/    the packages the bundle loads at runtime, from pi's installer lockfile
 //   LICENSE          Castro's license
 //   THIRD-PARTY-NOTICES.md  the license notices of every package whose code the package carries
@@ -97,19 +97,23 @@ function isUnbundledModule(packageRoot: string, path: string): boolean {
 }
 
 /**
- * Copies pi-tui's native helper for macOS beside the bundle, where pi-tui looks for it once it is bundled: Ctrl+V pastes
- * images and copied files with it, and reads the clipboard's text, and Apple's Terminal tells Shift+Enter by it.
- * pi's own package finds it in its installed pi-tui, which the bundle replaces, and without it those fail silently.
+ * Copies pi-tui's native helpers beside the bundle, where pi-tui looks for them once it is bundled: Ctrl+V pastes
+ * images and copied files with them, and reads the clipboard's text, and Apple's Terminal tells Shift+Enter by one.
+ * pi's own package finds them in its installed pi-tui, which the bundle replaces, and without them those fail silently.
  */
 function copyNativeHelpers(installDir: string, bundleDir: string): void {
-	const prebuilds = join("native", "darwin", "prebuilds");
+	for (const system of ["darwin", "linux"]) copyNativeHelpersOf(system, installDir, bundleDir);
+}
+
+function copyNativeHelpersOf(system: string, installDir: string, bundleDir: string): void {
+	const prebuilds = join("native", system, "prebuilds");
 	const from = join(installDir, "node_modules", "@earendil-works", "pi-tui", prebuilds);
 	const helpers = readdirSync(from, { recursive: true, withFileTypes: true }).filter(
 		(entry) => entry.isFile() && entry.name.endsWith(".node"),
 	);
 	for (const arch of ["arm64", "x64"]) {
-		if (!helpers.some((entry) => entry.parentPath.endsWith(`darwin-${arch}`))) {
-			throw new Error(`pi-tui no longer ships its native helper for darwin-${arch} in ${from}`);
+		if (!helpers.some((entry) => entry.parentPath.endsWith(`${system}-${arch}`))) {
+			throw new Error(`pi-tui no longer ships its native helper for ${system}-${arch} in ${from}`);
 		}
 	}
 	for (const entry of helpers) {

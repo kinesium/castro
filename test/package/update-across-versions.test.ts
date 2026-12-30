@@ -9,7 +9,7 @@ import { describe, expect, inject } from "vitest";
 import { keepRelease } from "../../build/runtime-cache.ts";
 import { verifyProvenance } from "../../src/setup/attestation.ts";
 import { downloadRelease, latestRelease } from "../../src/setup/releases.ts";
-import { isRuntimePin, RUNTIMES, type RuntimePin } from "../../src/setup/runtimes.ts";
+import { currentPlatform, RUNTIMES, type RuntimePin } from "../../src/setup/runtimes.ts";
 import { test } from "../pi/fixtures.ts";
 import type { CastroSandbox } from "../support/sandbox.ts";
 
@@ -41,9 +41,14 @@ describe("castro update across versions", () => {
 		expect(build.startsWith(String(manifest.version))).toBe(true);
 		const node = manifest.castro?.node;
 		expect(node?.version).toMatch(/^\d+\.\d+\.\d+$/);
-		for (const platform of ["darwin-arm64", "darwin-x64"] as const) {
+		for (const [platform, archive] of [
+			["darwin-arm64", "tar.xz"],
+			["darwin-x64", "tar.xz"],
+			["linux-arm64", "tar.gz"],
+			["linux-x64", "tar.gz"],
+		] as const) {
 			expect(node?.downloads[platform]).toEqual({
-				file: `node-v${node?.version}-${platform}.tar.xz`,
+				file: `node-v${node?.version}-${platform}.${archive}`,
 				sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
 			});
 		}
@@ -61,7 +66,9 @@ describe("castro update across versions", () => {
 
 	test("updates to the newest release by the release's own installer, and back to this package", {
 		timeout: 4 * INSTALL_MS,
-	}, async ({ sandbox }) => {
+	}, async ({ sandbox, skip }) => {
+		const latest = await keepNewestRelease();
+		if (!latest) return skip(`Castro's newest release has no Node for ${currentPlatform()}`);
 		const env = shellEnv(sandbox);
 		const castro = async (...args: string[]) => {
 			const result = await sandbox.exec("castro", args, { env, timeoutMs: INSTALL_MS });
@@ -69,7 +76,6 @@ describe("castro update across versions", () => {
 			return result.stdout;
 		};
 		const current = async () => (await castro("--version")).split("\n")[0];
-		const latest = await keepNewestRelease();
 		const installed = await sandbox.run(["update", "--from", castroPackage], { env, timeoutMs: INSTALL_MS });
 		expect(installed.status, `${installed.stdout}\n${installed.stderr}`).toBe(0);
 
@@ -86,21 +92,29 @@ describe("castro update across versions", () => {
 	});
 });
 
-/** Keeps the runtimes of Castro's newest release beside this package's, for its installer to take; returns its version. */
-async function keepNewestRelease(): Promise<string> {
+/**
+ * Keeps the runtimes of Castro's newest release beside this package's, for its installer to take; returns its version, or
+ * undefined when it does not run on this platform.
+ */
+async function keepNewestRelease(): Promise<string | undefined> {
 	const newest = await latestRelease(RELEASES);
 	if (!newest) throw new Error("Castro has no release to update to");
 	const trust = mkdtempSync(join(tmpdir(), "castro-sigstore-"));
 	try {
 		const trustedRoot = await getTrustedRoot({ cachePath: trust });
+		const platform = currentPlatform();
 		const downloaded = await downloadRelease(RELEASES, newest, (bundle, expected) =>
 			verifyProvenance(bundle, expected, trustedRoot),
-		);
+		).catch((error: Error) => {
+			if (error.message.includes(`names no Node for ${platform}`)) return undefined;
+			throw error;
+		});
+		if (!downloaded) return undefined;
 		try {
 			const pins = JSON.parse(readFileSync(join(downloaded.pkg.dir, "package.json"), "utf8")).castro;
 			for (const runtime of RUNTIMES) {
-				const pin = pins[runtime.dir];
-				if (isRuntimePin(runtime, pin)) await keepRelease(runtime, pin);
+				const pin = pins[runtime.dir] as RuntimePin | undefined;
+				if (pin?.downloads[platform]) await keepRelease(runtime, pin);
 			}
 		} finally {
 			downloaded.dispose();

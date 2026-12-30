@@ -45,5 +45,5 @@ export function writePin(runtime: Runtime, pin: RuntimePin): void {
 	mkdirSync(dir, { recursive: true });
 	for (const file of readdirSync(dir)) rmSync(join(dir, file));
 	writeFileSync(join(dir, `${pin.version}.json`), `${JSON.stringify(pin, null, "\t")}\n`);
-	console.log(`Pinned ${runtime.name} ${pin.version}'s macOS downloads in build/${runtime.dir}/${pin.version}.json`);
+	console.log(`Pinned ${runtime.name} ${pin.version}'s downloads in build/${runtime.dir}/${pin.version}.json`);
 }

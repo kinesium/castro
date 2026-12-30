@@ -1,4 +1,4 @@
-// Keeps the pinned runtimes' downloads for this Mac in .build/<runtime>-release, laid out as their mirrors are, and
+// Keeps the pinned runtimes' downloads for this machine in .build/<runtime>-release, laid out as their mirrors are, and
 // extracts them into .build/<runtime>, for npm run check and the tests.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -22,7 +22,7 @@ export async function pinnedProgram(runtime: Runtime): Promise<string> {
 	return extractRuntime(runtime, pin);
 }
 
-/** Downloads the pinned build for this Mac unless it is already kept, and returns its mirror's file: URL. */
+/** Downloads the pinned build for this machine unless it is already kept, and returns its mirror's file: URL. */
 export async function keepRelease(runtime: Runtime, pin: RuntimePin): Promise<string> {
 	const { file, sha256 } = pin.downloads[currentPlatform()];
 	const mirror = join(workDir, `${runtime.dir}-release`);

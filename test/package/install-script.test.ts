@@ -1,4 +1,4 @@
-// install.sh, which every release carries, run from scratch on a Mac without Castro, as curl ... | sh runs it
+// install.sh, which every release carries, run from scratch on a machine without Castro, as curl ... | sh runs it
 // (ADR-0021): it downloads the release's package and Castro's Node, checks both, and installs Castro.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { describe, expect, inject } from "vitest";
 import { installScript } from "../../build/install-script.ts";
 import { packRelease } from "../../build/release-pack.ts";
 import { readCastroPackage } from "../../src/setup/castro-package.ts";
+import { currentPlatform } from "../../src/setup/runtimes.ts";
 import { test } from "../pi/fixtures.ts";
 import type { CastroSandbox } from "../support/sandbox.ts";
 
@@ -32,7 +33,7 @@ function release(sandbox: CastroSandbox, sha256?: string): string {
 	return script;
 }
 
-/** Runs install.sh as curl ... | sh does, with the PATH a fresh Mac's shell has. */
+/** Runs install.sh as curl ... | sh does, with the PATH a fresh machine's shell has. */
 function runInstallScript(sandbox: CastroSandbox, script: string) {
 	return spawnSync("/bin/sh", [], {
 		input: readFileSync(script),
@@ -50,13 +51,13 @@ function runInstallScript(sandbox: CastroSandbox, script: string) {
 }
 
 describe("install.sh", { timeout: 240_000 }, () => {
-	test("installs the release and Castro's Node on a Mac without Castro", async ({ sandbox }) => {
+	test("installs the release and Castro's Node on a machine without Castro", async ({ sandbox }) => {
 		const installed = runInstallScript(sandbox, release(sandbox));
 		expect(installed.status, installed.stderr).toBe(0);
 		expect(installed.stdout).toContain(`Castro ${pkg.build} is now the current version.`);
 		// Castro's installer takes the Node install.sh downloaded, rather than download it again.
 		expect(installed.stdout).toMatch(
-			new RegExp(`^Installing Node ${pkg.node.version} for darwin-\\w+ from /\\S+/node-mirror/`, "m"),
+			new RegExp(`^Installing Node ${pkg.node.version} for ${currentPlatform()} from /\\S+/node-mirror/`, "m"),
 		);
 		// What castro needs to run from this PATH ends what it says, right before it says it is installed.
 		const entryDir = join(sandbox.home, ".local", "bin");
