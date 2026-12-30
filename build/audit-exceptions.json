@@ -1,1 +1,7 @@
-{}
+{
+	"GHSA-p9q2-3w37-w9wr": {
+		"package": "minimatch",
+		"reason": "minimatch 11.0.13 comes with pi, which pins it, and Sigstore's TUF client shares that copy. On a Mac pi compiles only patterns from its settings files, the packages the user installed and the models they name, and the TUF client only those in Sigstore's signed metadata; a crafted pattern of several kilobytes stalls the user's own session for seconds, and nothing more.",
+		"until": "pi's lockfile moves to minimatch 11.0.25 or later"
+	}
+}
