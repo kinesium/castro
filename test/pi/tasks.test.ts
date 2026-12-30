@@ -127,8 +127,10 @@ describe("tasks", () => {
 		const added = await sandbox.run(["note", "A dark mode"]);
 		expect(added.status, added.stderr).toBe(0);
 		const model = scriptedModel(sandbox, [
-			shell('kalfa planner task start "A dark mode" --done-when "it is dark" --task dark'),
+			shell('kalfa planner task start "A dark mode" --done-when "it is dark" --task dark --no-branch'),
 			{ text: "Started dark." },
+			shell('kalfa planner task start "Fix the login" --done-when "people get in" --task login --no-branch'),
+			{ text: "Started login." },
 		]);
 		const agent = sandbox.startTerminal(model.args, { env: model.env });
 		const noteIs = async (expected: Partial<ListedNote>) => {
@@ -155,6 +157,17 @@ describe("tasks", () => {
 			agent.write("a");
 			await agent.waitForScreen("Notes that are done", 10_000);
 			agent.write("o");
+			await noteIs({ state: "inbox" });
+
+			// Taken up again and thought better of, it is none that the next task came of.
+			agent.write("a");
+			await agent.waitForScreen("1 open", 10_000);
+			agent.write("\r");
+			await agent.waitForScreen(/❯ A dark mode +│$/m, 10_000);
+			agent.write("\x03");
+			agent.write("Fix the login\r");
+			await agent.waitForScreen("Started login.", 30_000);
+			await agent.waitForScreen(/ login ─/, 10_000);
 			await noteIs({ state: "inbox" });
 		} finally {
 			agent.dispose();

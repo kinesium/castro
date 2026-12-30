@@ -367,7 +367,10 @@ export function tasksInterface(pi: ExtensionAPI): void {
 	pi.on("input", async (event, ctx) => {
 		const [, name = "", args = ""] = /^\/(\w+)\s*(.*)$/s.exec(event.text) ?? [];
 		const earlier = EARLIER_NAMES.get(name);
-		if (!earlier) return { action: "continue" };
+		if (!earlier) {
+			if (event.source === "interactive") taskSession.sent(event.text);
+			return { action: "continue" };
+		}
 		await withKalfa(earlier)(args, ctx);
 		return { action: "handled" };
 	});

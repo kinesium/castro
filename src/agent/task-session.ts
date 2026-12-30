@@ -6,7 +6,7 @@ import { type FSWatcher, watch } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { TASK_ENTRY, type TaskEntry } from "../history/entries.ts";
+import { HANDOFF_MESSAGE, TASK_ENTRY, type TaskEntry } from "../history/entries.ts";
 import { usesKalfa } from "../kalfa/choice.ts";
 import type { KalfaRun } from "../kalfa/program.ts";
 import { log } from "../log.ts";
@@ -41,6 +41,13 @@ const SETTLE_MS = 100;
 /** A shell line that may have changed the session's task. */
 const RUNS_KALFA = /\bkalfa\b/;
 
+/** Whether a session carries on another's work from its handoff. */
+function carriesOn({ sessionManager }: ExtensionContext): boolean {
+	return sessionManager
+		.getEntries()
+		.some((entry) => entry.type === "custom_message" && entry.customType === HANDOFF_MESSAGE);
+}
+
 class TaskSession {
 	#pi: ExtensionAPI | undefined;
 	#ctx: ExtensionContext | undefined;
@@ -58,8 +65,9 @@ class TaskSession {
 	/** What records a branch the session switched to. */
 	#switching: Promise<void> = Promise.resolve();
 	#chosen: string | undefined;
-	/** The notes you took up, which are done once a task of the session comes of them. */
-	#takenUp: Note[] = [];
+	/** The notes you took up, with when, and whether you sent them. */
+	#takenUp: { note: Note; at: number; isSent: boolean }[] = [];
+	#session: string | undefined;
 	/** The task the agent closed in this run, whose dialog waits until the run settles. */
 	finishedByAgent: Task | undefined;
 	/** The worktree to remove once the agent quits, and the branch it holds. */
@@ -93,6 +101,10 @@ class TaskSession {
 		this.#task = undefined;
 		this.#chosen = undefined;
 		this.finishedByAgent = undefined;
+		const session = ctx.sessionManager.getSessionId();
+		// A continued session may start the task of a note that the one before it was given.
+		if (session !== this.#session && !carriesOn(ctx)) this.#takenUp = [];
+		this.#session = session;
 		try {
 			this.#workspace = workspaceOf(ctx.cwd);
 		} catch {
@@ -150,9 +162,16 @@ class TaskSession {
 		await this.#asking;
 	}
 
-	/** A note whose work you drafted into your message; it stays open until a task comes of it. */
+	/** A note whose work you drafted into your message; it stays open until you sent it and a task came of it. */
 	takeUp(note: Note): void {
-		this.#takenUp.push(note);
+		this.#takenUp.push({ note, at: Date.now(), isSent: false });
+	}
+
+	/** You sent a message, so a note that is no longer in it was not taken up after all. */
+	sent(message: string): void {
+		this.#takenUp = this.#takenUp
+			.map((taken) => ({ ...taken, isSent: taken.isSent || message.includes(taken.note.title.replace(/…$/, "")) }))
+			.filter(({ isSent }) => isSent);
 	}
 
 	async #ask(): Promise<void> {
@@ -170,13 +189,16 @@ class TaskSession {
 		this.#publish();
 	}
 
-	/** Keeps in the session which task it works on now, for its history, and ends the notes the task came of. */
+	/** Keeps in the session which task it works on now, for its history, and ends the notes that a new one came of. */
 	#changedTask(project: string): void {
 		const id = this.#task?.id;
 		this.#pi?.appendEntry<TaskEntry>(TASK_ENTRY, id === undefined ? { id: null } : { id, project, name: id });
 		if (id === undefined) return;
 		log("tasks", `the session works on the task ${id}`);
-		for (const note of this.#takenUp.splice(0)) {
+		const started = findTask(project, id)?.created ?? 0;
+		const cameOf = this.#takenUp.filter(({ isSent, at }) => isSent && started >= at);
+		this.#takenUp = this.#takenUp.filter((taken) => !cameOf.includes(taken));
+		for (const { note } of cameOf) {
 			becameTask(note, id, this.run(true)).catch((error: Error) =>
 				log("tasks", `the note ${note.id} stays open: ${error.message}`),
 			);
