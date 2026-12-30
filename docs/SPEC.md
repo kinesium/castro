@@ -357,7 +357,7 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 
 ## Open sessions and the orchestrator
 
-- Every agent in pi's interactive mode, in any terminal, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
+- Every agent in pi's interactive mode, in any terminal, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, the session it carries on from after a handoff, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
   - Working: a run is under way, with the tool it runs, such as `$ npm test`, or the start of what the model just said.
   - Waiting for you: a question or a confirmation waits on you, with its title.
   - Idle: no run, with the start of the last answer, or "stopped" after a stopped run.

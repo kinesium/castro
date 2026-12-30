@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomically } from "../atomic-write.ts";
 import type { CastermPlace } from "../casterm/api.ts";
+import type { HandoffReason } from "../handoffs/handoff.ts";
 import { processExists } from "../processes.ts";
 import { PROCESS_TITLE } from "../setup/running.ts";
 import { socketPath } from "../socket-paths.ts";
@@ -34,7 +35,13 @@ export interface OpenSessionRecord {
 	workspace: string;
 	/** The Casterm pane the agent runs in, if it runs in one. */
 	casterm?: CastermPlace;
-	session: { id: string; file?: string; title?: string };
+	session: {
+		id: string;
+		file?: string;
+		title?: string;
+		/** The session a handoff carried on from, by which whoever knew that one's id finds its work here. */
+		continues?: { id: string; reason: HandoffReason };
+	};
 	/** The folder under ~/.castro/projects of the project its workspace belongs to. */
 	project?: string;
 	/** The session's task, whose name and plan's progress show in place of its title. */
