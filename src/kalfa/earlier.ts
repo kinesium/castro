@@ -120,10 +120,10 @@ function taskFrom({ name, header, text, sections }: KeptFile, folder: string) {
 	};
 }
 
-/** An idea is a note; one that a task took up came to something. */
+/** An idea is a note; one that a task took up came to something. Castro read any status it did not know as open. */
 function noteFrom({ name, header, title, text }: KeptFile, folder?: string) {
 	const tasks = headerList(header, "tasks");
-	const isOpen = headerText(header, "status") === "open";
+	const isOpen = !["taken", "done"].includes(headerText(header, "status") ?? "");
 	return {
 		...(folder && { folder }),
 		id: name,
