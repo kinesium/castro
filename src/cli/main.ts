@@ -41,9 +41,15 @@ switch (routeCommand(args)) {
 		await runHistory(args.slice(1));
 		break;
 	}
-	case "idea": {
-		const { runIdea } = await import("./idea.ts");
-		await runIdea(args.slice(1));
+	case "note": {
+		const { runNote } = await import("./note.ts");
+		await runNote(args.slice(1));
+		break;
+	}
+	case "kalfa": {
+		prepareForPi();
+		const { runKalfa } = await import("./kalfa.ts");
+		await runKalfa(args.slice(1));
 		break;
 	}
 	case "current-step": {
@@ -55,6 +61,7 @@ switch (routeCommand(args)) {
 	case "pi":
 		if (startsNewInteractiveSession(args) && process.stdin.isTTY && process.stdout.isTTY) {
 			await offerImport();
+			await offerKalfa();
 		}
 		await startPi(args);
 		break;
@@ -68,6 +75,20 @@ async function offerImport(): Promise<void> {
 	prepareForPi();
 	const { offerImport } = await import("./import.ts");
 	await offerImport(offer);
+}
+
+/** Asks how agents should work as you first start Castro, once it could install kalfa. */
+async function offerKalfa(): Promise<void> {
+	const { kalfaChoice } = await import("../kalfa/choice.ts");
+	if (kalfaChoice() !== undefined) return;
+	const [{ findKalfa }, { piRunsOffline }] = await Promise.all([
+		import("../kalfa/program.ts"),
+		import("../offline.ts"),
+	]);
+	if (piRunsOffline() && !findKalfa()) return;
+	prepareForPi();
+	const { askHowToWork } = await import("./kalfa.ts");
+	await askHowToWork();
 }
 
 async function startPi(piArgs: string[]): Promise<void> {

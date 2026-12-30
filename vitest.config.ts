@@ -6,7 +6,7 @@ const manifest = JSON.parse(readFileSync(new URL("./package.json", import.meta.u
 };
 
 /** A test level that runs the built castro, from its folder in test/. */
-function castroLevel(name: string, testTimeout: number): TestProjectInlineConfiguration {
+function castroLevel(name: string, testTimeout: number, ...setup: string[]): TestProjectInlineConfiguration {
 	return {
 		extends: true,
 		test: {
@@ -16,6 +16,7 @@ function castroLevel(name: string, testTimeout: number): TestProjectInlineConfig
 				"test/support/throwaway-folders.ts",
 				"test/support/castro-package.ts",
 				"test/support/runtime-releases.ts",
+				...setup,
 			],
 			testTimeout,
 			// On CI's Macs a wait now and then runs out for nothing Castro did, a different test each time (ADR-0029), so a
@@ -44,7 +45,7 @@ export default defineConfig({
 			// castro runs of up to 90 seconds each and waits of up to a minute, which only bound a hang: on a loaded Intel
 			// runner one agent run alone has taken over 30 seconds.
 			castroLevel("package", 180_000),
-			castroLevel("pi", 180_000),
+			castroLevel("pi", 180_000, "test/support/kalfa-build.ts"),
 		],
 	},
 });

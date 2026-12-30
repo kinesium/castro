@@ -60,7 +60,7 @@ export interface SessionDigest {
 	prompt?: string;
 	/** The line the agent keeps for briefings. */
 	line?: string;
-	/** Its tasks, by their ids. */
+	/** The names of its tasks. */
 	tasks: string[];
 	facts: SessionFacts;
 	/** The agent's commands whose results are still to come, by tool call id. */
@@ -185,7 +185,9 @@ function readAssistant(digest: SessionDigest, message: Json): void {
 				if (ids.length > MAX_PENDING) delete digest.pending[ids[0] as string];
 				break;
 			}
-			case "task": {
+			// The session's own line, which the task tool kept before the history tool did.
+			case "task":
+			case "history": {
 				const line = stringOf(args.line);
 				if (line) digest.line = oneLine(line, MAX_LINE);
 				break;
@@ -267,8 +269,9 @@ export function readEntry(digest: SessionDigest, entry: unknown): void {
 		}
 		case "custom":
 			if (entry.customType === TASK_ENTRY && isObject(entry.data)) {
-				const id = stringOf(entry.data.id);
-				if (id && !digest.tasks.includes(id)) digest.tasks.push(id);
+				// Before kalfa kept the tasks, each had a name beside its id.
+				const task = stringOf(entry.data.name) ?? stringOf(entry.data.id);
+				if (task && !digest.tasks.includes(task)) digest.tasks.push(task);
 			}
 			return;
 		case "custom_message":

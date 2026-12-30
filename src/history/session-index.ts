@@ -12,7 +12,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { SessionDigest } from "./session-facts.ts";
 
 /** The shape of the index; another one is dropped and read again from the session files. */
-const SCHEMA = "2";
+const SCHEMA = "3";
 /** How long a write waits for another process's to end, as two agents' scans may meet. */
 const BUSY_TIMEOUT_MS = 30_000;
 /** SQLite's codes for a file that is damaged, or no database at all. */

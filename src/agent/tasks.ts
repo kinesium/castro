@@ -1,60 +1,30 @@
-// Tasks and ideas in the agent (the spec's "Tasks and sessions" and "Ideas"): castro --task, the session's task in the
-// system prompt, the agent's task and idea tools, /task and /idea, the finishing dialog, and the messages that bring
-// the agent a task's state, what changed of it elsewhere, or a branch switch made elsewhere in its checkout.
-import { homedir } from "node:os";
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+// The session's task in the agent (the spec's "Tasks and sessions"): castro --task, /task, /note and /learned, which
+// show and change what kalfa keeps (ADR-0031), and the finishing dialog, which offers to delete a finished task's
+// branches and worktrees. Without kalfa each says how to turn it on.
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { quitsForGood } from "../casterm/reporting.ts";
 import type { AfterRunQuestion } from "../handoffs/after-run.ts";
+import { usesKalfa } from "../kalfa/choice.ts";
 import { log } from "../log.ts";
 import { openSessions } from "../sessions/open-sessions.ts";
 import { type FinishChoices, type FinishState, FinishView } from "../tasks/finish-view.ts";
 import { applyFinishing, type FinishingPlan, finishingPlan, removeAfterQuit } from "../tasks/finishing.ts";
-import { IdeaView } from "../tasks/idea-view.ts";
-import {
-	addIdea,
-	changeIdea,
-	deleteIdea,
-	generalIdeasDir,
-	type Idea,
-	ideaFile,
-	ideasDir,
-	listIdeas,
-	splitIdea,
-} from "../tasks/ideas.ts";
-import { acceptLesson, allLessons, type Lesson, lessonStores, rejectLesson } from "../tasks/lessons.ts";
+import { LEARNED_DAYS, type Learned, loadLearned, undoLearned } from "../tasks/learned.ts";
+import { LearnedView } from "../tasks/learned-view.ts";
+import { NoteView } from "../tasks/note-view.ts";
+import { addNote, finishNote, loadNotes, type Note, reopenNote } from "../tasks/notes.ts";
 import { type ActionDone, TaskView } from "../tasks/task-view.ts";
-import { listTasks, type Task, taskFile, tasksDir } from "../tasks/tasks.ts";
-import { ensureProjectDir, projectLabel } from "../workspace.ts";
+import { listTasks, loadTasks, openTasks, type Task } from "../tasks/tasks.ts";
+import { watchKalfa } from "../tasks/watch.ts";
+import { projectLabel } from "../workspace.ts";
 import { askAfterRun } from "./handoff.ts";
-import { lessonQueue } from "./lesson-session.ts";
 import { Noted } from "./look/noted.ts";
 import { editOwnFile } from "./own-files.ts";
-import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay, watchFolder } from "./own-overlays.ts";
-import {
-	BRANCH_MESSAGE,
-	finishTask,
-	reopenTask,
-	TASK_MESSAGE,
-	type TaskMessageDetails,
-	takenIdeas,
-	taskSession,
-} from "./task-session.ts";
-import { registerTaskTools } from "./task-tools.ts";
+import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
+import { BRANCH_MESSAGE, taskSession } from "./task-session.ts";
 
-function textOf(content: unknown): string {
-	if (typeof content === "string") return content;
-	if (!Array.isArray(content)) return "";
-	return content
-		.flatMap((part: { type?: string; text?: string }) => (part.type === "text" && part.text ? [part.text] : []))
-		.join("");
-}
-
-/** The lesson proposals of a task still waiting for review, general and its project's, which finishing it offers. */
-function waitingProposals(task: Task): Lesson[] {
-	return allLessons(lessonStores(task.project)).filter(
-		(lesson) => lesson.status === "proposed" && lesson.task === task.id,
-	);
-}
+/** What each command of kalfa's says where kalfa is off. */
+const NEEDS_KALFA = "kalfa keeps tasks, notes, rules and memory, and it is off; /kalfa turns it on";
 
 /** The main checkout of a task's project, from which git is asked when it finishes. */
 function mainCheckoutOf(task: Task): string | undefined {
@@ -90,32 +60,33 @@ interface FinishOptions {
 	restore?: FinishState;
 }
 
+function planFor(task: Task, main: string | undefined): Promise<FinishingPlan> {
+	if (!main) return Promise.resolve({ main: "", choices: [] });
+	const here = taskSession.workspace?.root ?? "";
+	return finishingPlan(task, main, { here, sessions: openSessions(), pid: process.pid });
+}
+
 /**
- * Finishes a task with its dialog: its outcome when you finish it yourself, its ideas' fates, its lesson proposals'
- * review, and what to delete. A task the agent finished is finished already, so Esc skips the rest; one you finish
- * stays open on Esc. Set aside by the signal, it does nothing and resolves with what you chose so far.
+ * Finishes a task with its dialog: its outcome when you finish it yourself, and what to delete. A task the agent
+ * finished is finished already, so Esc skips the rest; one you finish stays open on Esc. Set aside by the signal, it
+ * does nothing and resolves with what you chose so far.
  */
 async function finishWithDialog(
 	ctx: ExtensionContext,
 	task: Task,
 	{ byAgent, signal, restore }: FinishOptions,
 ): Promise<FinishState | undefined> {
-	const ideas = takenIdeas(task);
-	const lessons = waitingProposals(task);
 	const main = mainCheckoutOf(task);
-	const workspace = taskSession.workspace;
-	const plan: Promise<FinishingPlan> = main
-		? finishingPlan(task, main, { here: workspace?.root ?? "", sessions: openSessions(), pid: process.pid })
-		: Promise.resolve({ main: "", choices: [] });
+	const plan = planFor(task, main);
+	// The agent's own finishing asks nothing where there is nothing to delete.
+	if (byAgent && (await plan.catch(() => undefined))?.choices.length === 0) return undefined;
 	let view: FinishView | undefined;
 	const show = () =>
 		ctx.ui.custom<FinishChoices | "aside" | undefined>((tui, _theme, _keybindings, done) => {
 			view = new FinishView({
-				task: task.name,
+				task: task.id,
 				askOutcome: !byAgent,
 				finished: byAgent,
-				ideas,
-				lessons,
 				plan,
 				restore,
 				paint: sheetPaint,
@@ -130,70 +101,45 @@ async function finishWithDialog(
 	const choices = byAgent ? await show() : await showOwnOverlay(show);
 	if (choices === "aside") return view?.state() ?? restore;
 	if (!choices) {
-		if (!byAgent) ctx.ui.notify(`${task.name} stays open`, "info");
+		if (!byAgent) ctx.ui.notify(`${task.id} stays open`, "info");
 		return undefined;
 	}
-	if (!byAgent) {
-		const outcome = choices.outcome || "Finished";
-		if (taskSession.current()?.id === task.id) await taskSession.finish(outcome);
-		else await finishTask(task.project, task.id, outcome);
-	}
-	const said: string[] = [`Finished ${task.name}`];
-	for (const idea of ideas) {
-		const fate = choices.fates.get(idea.id) ?? "done";
-		if (fate === "delete") await deleteIdea(idea);
-		else await changeIdea(idea, (current) => ({ ...current, status: fate }));
-		said.push(
-			fate === "delete"
-				? `deleted the idea "${idea.title}"`
-				: `the idea "${idea.title}" is ${fate === "open" ? "open again" : "done"}`,
-		);
-	}
-	for (const lesson of lessons) {
-		const fate = choices.lessonFates.get(lesson.id) ?? "later";
-		if (fate === "later") continue;
-		try {
-			if (fate === "accept") said.push(await acceptLesson(lessonStores(task.project), lesson));
-			else {
-				await rejectLesson(lesson);
-				said.push(`Rejected "${lesson.title}"`);
-			}
-		} catch (error) {
-			said.push(`Could not review "${lesson.title}": ${(error as Error).message}`);
-		}
-	}
-	if (lessons.length > 0) lessonQueue.refresh();
-	if (main && choices.ticked.length > 0) {
-		const finishing = await plan;
-		// Moving a checkout to the default branch is the session's own switch, never one made elsewhere.
-		taskSession.commandStarted();
-		const outcome = await applyFinishing(finishing, choices.ticked, workspace?.root ?? "").finally(() =>
-			taskSession.commandEnded(),
-		);
-		said.push(...outcome.said);
-		if (outcome.afterQuit) taskSession.afterQuit = { main, ...outcome.afterQuit };
-	}
+	if (!byAgent) await taskSession.finish(task, choices.outcome || "Finished");
+	const said = [`Finished ${task.id}`, ...(main ? await deleteTicked(await plan, choices, main) : [])];
 	log("tasks", said.join("; "));
 	ctx.ui.notify(said.join("\n"), "info");
 	return undefined;
 }
 
-function taskActions(ctx: ExtensionContext, after: { run?: () => Promise<void> }) {
+/** Deletes what you ticked, and says what it did. */
+async function deleteTicked(plan: FinishingPlan, { ticked }: FinishChoices, main: string): Promise<string[]> {
+	if (ticked.length === 0) return [];
+	// Moving a checkout to the default branch is the session's own switch, never one made elsewhere.
+	taskSession.commandStarted();
+	const outcome = await applyFinishing(plan, ticked, taskSession.workspace?.root ?? "").finally(() =>
+		taskSession.commandEnded(),
+	);
+	if (outcome.afterQuit) taskSession.afterQuit = { main, ...outcome.afterQuit };
+	return outcome.said;
+}
+
+/** What an action opens once the overlay it was chosen in is closed. */
+interface Afterwards {
+	run?: () => Promise<void>;
+}
+
+function taskActions(ctx: ExtensionContext, after: Afterwards) {
 	return {
 		use: async (task: Task): Promise<ActionDone> => {
-			if (taskSession.current()?.id === task.id) return { said: `This session works on ${task.name} already` };
-			await taskSession.switchTo(task, "you");
-			ctx.ui.notify(`This session works on ${task.name}`, "info");
+			if (taskSession.current()?.id === task.id) return { said: `This session works on ${task.id} already` };
+			await taskSession.switchTo(task.id);
+			ctx.ui.notify(`This session works on ${task.id}`, "info");
 			return { close: true };
 		},
-		create: async (name: string, goal: string): Promise<ActionDone> => {
-			const task = await taskSession.create(name, { goal }, undefined, "you");
-			ctx.ui.notify(`Created the task ${task.name} for this session`, "info");
+		create: async (goal: string): Promise<ActionDone> => {
+			const id = await taskSession.create(goal);
+			ctx.ui.notify(`Started the task ${id} for this session`, "info");
 			return { close: true };
-		},
-		rename: async (task: Task, name: string): Promise<ActionDone> => {
-			await taskSession.rename(task, name);
-			return { said: `Renamed ${task.name} to ${name}` };
 		},
 		finish: async (task: Task): Promise<ActionDone> => {
 			after.run = async () => {
@@ -202,24 +148,23 @@ function taskActions(ctx: ExtensionContext, after: { run?: () => Promise<void> }
 			return { close: true };
 		},
 		edit: async (task: Task): Promise<ActionDone> => {
-			after.run = () => editOwnFile(ctx, taskFile(task.project, task.name), `The task ${task.name}`);
+			after.run = () => editOwnFile(ctx, task.file, `The task ${task.id}`);
 			return { close: true };
 		},
 		delete: async (task: Task): Promise<ActionDone> => {
-			await taskSession.delete(task);
-			return { said: `Deleted ${task.name}` };
+			await taskSession.remove(task);
+			return { said: `Deleted ${task.id}` };
 		},
 		reopen: async (task: Task): Promise<ActionDone> => {
-			await reopenTask(task);
-			return { said: `Reopened ${task.name}; a shows the open ones` };
+			await taskSession.reopen(task);
+			return { said: `Opened ${task.id} again; a shows the open ones` };
 		},
 	};
 }
 
-async function showTasks(ctx: ExtensionCommandContext): Promise<void> {
-	const project = taskSession.project;
-	if (!project) return;
-	const after: { run?: () => Promise<void> } = {};
+async function showTasks(ctx: ExtensionContext, project: string): Promise<void> {
+	await loadTasks();
+	const after: Afterwards = {};
 	await showOwnOverlay(() =>
 		ctx.ui.custom<void>(
 			(tui, _theme, _keybindings, done) =>
@@ -231,7 +176,7 @@ async function showTasks(ctx: ExtensionCommandContext): Promise<void> {
 							current: () => taskSession.current()?.id,
 							sessionsOn: (task) =>
 								openSessions().filter((record) => record.task?.id === task.id && record.pid !== process.pid).length,
-							watch: (changed) => watchFolder(tasksDir(project), changed),
+							watch: (changed) => watchKalfa(() => void loadTasks().then(changed, () => undefined)),
 						},
 						actions: taskActions(ctx, after),
 						project: projectLabel(project),
@@ -244,225 +189,229 @@ async function showTasks(ctx: ExtensionCommandContext): Promise<void> {
 			SHEET,
 		),
 	);
-	await after.run?.().catch((error: Error) => ctx.ui.notify(error.message, "error"));
+	await after.run?.();
 }
 
-/** An idea's text as a draft for your next message. */
-function draftOf(idea: Idea): string {
-	if (!idea.text) return idea.title;
-	const title = idea.title.replace(/…$/, "");
-	return idea.text.startsWith(title) ? idea.text : `${idea.title}\n\n${idea.text}`;
+/** A note's text as a draft for your next message. */
+function draftOf({ title, text }: Note): string {
+	if (!text) return title;
+	return text.startsWith(title.replace(/…$/, "")) ? text : `${title}\n\n${text}`;
 }
 
-function ideaActions(ctx: ExtensionContext, after: { run?: () => Promise<void> }) {
-	return {
-		takeUp: async (idea: Idea): Promise<ActionDone> => {
-			await taskSession.takeUpIdea(idea);
+async function showNotes(ctx: ExtensionContext, project: string | undefined): Promise<void> {
+	const run = taskSession.run(true);
+	let notes = await loadNotes(run);
+	const reload = async () => {
+		notes = await loadNotes(run);
+	};
+	const done = async (said: string): Promise<ActionDone> => {
+		await reload();
+		return { said };
+	};
+	const actions = {
+		takeUp: async (note: Note): Promise<ActionDone> => {
 			const draft = ctx.ui.getEditorText();
-			ctx.ui.setEditorText(draft.trim() ? `${draft.trimEnd()}\n\n${draftOf(idea)}` : draftOf(idea));
-			log("tasks", `took up the idea ${idea.id}, drafting it into your next message`);
+			ctx.ui.setEditorText(draft.trim() ? `${draft.trimEnd()}\n\n${draftOf(note)}` : draftOf(note));
+			taskSession.takeUp(note);
 			return { close: true };
 		},
-		add: async (text: string): Promise<ActionDone> => {
-			const idea = await addProjectIdea(ctx, text, false);
-			return { said: `Added "${idea.title}"` };
+		add: async (text: string): Promise<ActionDone> => done(`Added "${(await addNote(text, false, run)).title}"`),
+		done: async (note: Note): Promise<ActionDone> => {
+			await finishNote(note, "Done", run);
+			return done(`"${note.title}" is done`);
 		},
-		edit: async (idea: Idea): Promise<ActionDone> => {
-			after.run = () => editOwnFile(ctx, ideaFile(idea), "The idea");
-			return { close: true };
-		},
-		done: async (idea: Idea): Promise<ActionDone> => {
-			await changeIdea(idea, (current) => ({ ...current, status: "done" }));
-			return { said: `"${idea.title}" is done` };
-		},
-		delete: async (idea: Idea): Promise<ActionDone> => {
-			await deleteIdea(idea);
-			return { said: `Deleted "${idea.title}"` };
-		},
-		reopen: async (idea: Idea): Promise<ActionDone> => {
-			await changeIdea(idea, (current) => ({ ...current, status: "open" }));
-			return { said: `"${idea.title}" is open again` };
+		reopen: async (note: Note): Promise<ActionDone> => {
+			await reopenNote(note, run);
+			return done(`"${note.title}" is open again`);
 		},
 	};
-}
-
-async function addProjectIdea(ctx: ExtensionContext, typed: string, general: boolean): Promise<Idea> {
-	const workspace = taskSession.workspace;
-	const dir = general || !workspace ? generalIdeasDir(homedir()) : ideasDir(ensureProjectDir(workspace));
-	const idea = await addIdea(dir, general || !workspace, {
-		...splitIdea(typed),
-		session: ctx.sessionManager.getSessionId(),
-	});
-	log("tasks", `added the idea ${idea.id}`);
-	return idea;
-}
-
-async function showIdeas(ctx: ExtensionCommandContext): Promise<void> {
-	const project = taskSession.project;
-	const after: { run?: () => Promise<void> } = {};
 	await showOwnOverlay(() =>
 		ctx.ui.custom<void>(
-			(tui, _theme, _keybindings, done) =>
+			(tui, _theme, _keybindings, close) =>
 				rising(
 					tui,
-					new IdeaView({
+					new NoteView({
 						source: {
-							ideas: () => [
-								...(project ? listIdeas(ideasDir(project)) : []),
-								...listIdeas(generalIdeasDir(homedir()), true),
-							],
-							watch: (changed) => {
-								const stops = [
-									...(project ? [watchFolder(ideasDir(project), changed)] : []),
-									watchFolder(generalIdeasDir(homedir()), changed),
-								];
-								return () => {
-									for (const stop of stops) stop();
-								};
-							},
+							notes: () => notes,
+							watch: (changed) => watchKalfa(() => void reload().then(changed, () => undefined)),
 						},
-						actions: ideaActions(ctx, after),
+						actions,
 						project: project && projectLabel(project),
 						paint: sheetPaint,
 						requestRender: () => tui.requestRender(),
-						close: () => done(),
+						close: () => close(),
 						height: () => sheetHeight(tui.terminal.rows, 10),
 					}),
 				),
 			SHEET,
 		),
 	);
-	await after.run?.().catch((error: Error) => ctx.ui.notify(error.message, "error"));
 }
 
-const TASK_USAGE =
-	"/task shows the project's tasks; /task new <name> [goal] creates one; /task finish finishes this session's";
+async function showLearned(ctx: ExtensionContext): Promise<void> {
+	const run = taskSession.run(true);
+	let learned = await loadLearned(run);
+	const reload = async () => {
+		learned = await loadLearned(run);
+	};
+	await showOwnOverlay(() =>
+		ctx.ui.custom<void>(
+			(tui, _theme, _keybindings, close) =>
+				rising(
+					tui,
+					new LearnedView({
+						learned: () => learned,
+						watch: (changed) => watchKalfa(() => void reload().then(changed, () => undefined)),
+						undo: async (write: Learned): Promise<ActionDone> => {
+							await undoLearned(write, run);
+							await reload();
+							return { said: `Took back ${write.changes.map(({ id }) => id).join(", ")}` };
+						},
+						paint: sheetPaint,
+						requestRender: () => tui.requestRender(),
+						close: () => close(),
+						height: () => sheetHeight(tui.terminal.rows, 14),
+					}),
+				),
+			SHEET,
+		),
+	);
+}
+
+/** A command's handler, which says what went wrong, and that kalfa is off where it is. */
+function withKalfa(run: (args: string, ctx: ExtensionContext) => Promise<void>) {
+	return async (args: string, ctx: ExtensionContext): Promise<void> => {
+		if (!usesKalfa()) {
+			ctx.ui.notify(NEEDS_KALFA, "warning");
+			return;
+		}
+		try {
+			await run(args.trim(), ctx);
+		} catch (error) {
+			ctx.ui.notify((error as Error).message, "error");
+		}
+	};
+}
+
+const TASK_USAGE = "/task shows the project's tasks; /task new <goal> starts one; /task finish finishes this session's";
+
+async function runTask(args: string, ctx: ExtensionContext): Promise<void> {
+	const [sub = "", ...rest] = args.split(/\s+/);
+	const words = rest.join(" ");
+	if (sub === "new") {
+		if (words) ctx.ui.notify(`Started the task ${await taskSession.create(words)} for this session`, "info");
+		else ctx.ui.notify("/task new <goal> starts a task, as Fix the login", "warning");
+	} else if (sub === "finish") {
+		const task = taskSession.current();
+		if (!task) ctx.ui.notify("This session has no task to finish; /task finishes any of them", "warning");
+		else if (ctx.mode === "tui") await finishWithDialog(ctx, task, { byAgent: false });
+		else {
+			await taskSession.finish(task, words || "Finished");
+			ctx.ui.notify(`Finished ${task.id}`, "info");
+		}
+	} else if (sub) ctx.ui.notify(TASK_USAGE, "warning");
+	else if (ctx.mode === "tui") await showTasks(ctx, taskSession.project ?? "");
+	else {
+		await loadTasks();
+		ctx.ui.notify(
+			openTasks(taskSession.project ?? "")
+				.map(({ id }) => id)
+				.join("\n") || "No open tasks.",
+			"info",
+		);
+	}
+}
+
+async function runNote(args: string, ctx: ExtensionContext): Promise<void> {
+	const general = /(^|\s)--general(\s|$)/.test(args);
+	const typed = args.replace(/(^|\s)--general(?=\s|$)/, " ").trim();
+	if (typed) {
+		const note = await addNote(typed, general, taskSession.run(true));
+		ctx.ui.notify(`Added the note "${note.title}"${note.general ? " for every project" : ""}`, "info");
+	} else if (ctx.mode === "tui") await showNotes(ctx, taskSession.project);
+	else ctx.ui.notify("/note shows the notes in the interactive mode; /note <text> adds one", "info");
+}
+
+async function runLearned(_args: string, ctx: ExtensionContext): Promise<void> {
+	if (ctx.mode === "tui") {
+		await showLearned(ctx);
+		return;
+	}
+	const learned = await loadLearned(taskSession.run(true));
+	const lines = learned.flatMap(({ changes }) => changes.map(({ id, summary }) => `${id}: ${summary ?? ""}`));
+	ctx.ui.notify(lines.join("\n") || `Nothing new in the last ${LEARNED_DAYS} days.`, "info");
+}
+
+/** What /note and /learned were called before kalfa kept what they show, as you may still type them. */
+const EARLIER_NAMES = new Map([
+	["idea", runNote],
+	["lessons", runLearned],
+]);
 
 export function tasksInterface(pi: ExtensionAPI): void {
 	pi.registerFlag("task", {
 		type: "string",
-		description: "Work on a task of the project, by its name, creating it if there is none",
+		description: "Work on a task of the project, by its name, starting it if there is none",
 	});
-	registerTaskTools(pi);
 
-	pi.registerMessageRenderer<TaskMessageDetails>(TASK_MESSAGE, (message, options) => {
-		const label = message.details?.label;
-		const text = textOf(message.content);
-		return new Noted({
-			name: label ? `Task ${label}` : (text.split("\n")[0] ?? ""),
-			text,
-			isOpen: options.expanded,
-		});
+	pi.registerMessageRenderer(BRANCH_MESSAGE, (message) => {
+		const text = typeof message.content === "string" ? message.content : "";
+		return new Noted({ sign: "●", ink: "asks", name: text });
 	});
-	pi.registerMessageRenderer(
-		BRANCH_MESSAGE,
-		(message) => new Noted({ sign: "●", ink: "asks", name: textOf(message.content) }),
-	);
 
-	pi.on("session_start", async (event, ctx) => {
-		await taskSession.start(pi, ctx, event.reason);
+	// Where the session is, which everything after it asks; its task follows once kalfa answers (src/agent/kalfa.ts).
+	pi.on("session_start", (_event, ctx) => {
+		taskSession.start(pi, ctx);
+	});
+
+	pi.on("input", async (event, ctx) => {
+		const [, name = "", args = ""] = /^\/(\w+)\s*(.*)$/s.exec(event.text) ?? [];
+		const earlier = EARLIER_NAMES.get(name);
+		if (!earlier) {
+			if (event.source === "interactive") taskSession.sent(event.text);
+			return { action: "continue" };
+		}
+		await withKalfa(earlier)(args, ctx);
+		return { action: "handled" };
 	});
 
 	pi.on("session_shutdown", async (event) => {
 		taskSession.stop();
-		if (event.reason !== "quit") return;
-		await taskSession.releasePendingIdeas().catch(() => undefined);
 		const afterQuit = taskSession.afterQuit;
-		if (!afterQuit) return;
+		if (event.reason !== "quit" || !afterQuit) return;
 		// A restart, or Casterm's, continues the session in the worktree, which goes only as you quit.
 		if (await quitsForGood()) removeAfterQuit(afterQuit.main, afterQuit, process.pid);
-	});
-
-	// The memory section, which holds the task state, is set with the briefing (src/agent/memory.ts).
-	pi.on("before_agent_start", (event) => {
-		if (event.messageType !== "user") return;
-		const note = taskSession.externalChanges();
-		if (!note) return;
-		return { message: { customType: TASK_MESSAGE, content: note, display: true } };
 	});
 
 	pi.on("tool_call", (event) => {
 		if (!event.parentToolCallId) taskSession.commandStarted();
 	});
 	pi.on("tool_result", (event) => {
-		if (!event.parentToolCallId) taskSession.commandEnded();
+		if (!event.parentToolCallId) taskSession.commandEnded(String((event.input as { command?: unknown }).command ?? ""));
 	});
 
-	pi.on("agent_settled", (_event, ctx) => {
+	pi.on("agent_settled", async (_event, ctx) => {
 		taskSession.settled();
+		await taskSession.known();
 		const finished = taskSession.finishedByAgent;
 		taskSession.finishedByAgent = undefined;
-		if (!finished || ctx.mode !== "tui") return;
-		const ideas = takenIdeas(finished);
-		const main = mainCheckoutOf(finished);
-		// Nothing to ask of a task with no ideas, no lesson proposals waiting and nothing of its own in git.
-		if (ideas.length === 0 && waitingProposals(finished).length === 0 && !main) return;
 		// Never awaited here, which would hold every later handler of the run's end, the handoffs' among them, until you
 		// answer, maybe hours later, once the prompt cache a handoff reads has expired.
-		askAfterRun(finishingQuestion(finished));
+		if (finished && ctx.mode === "tui" && mainCheckoutOf(finished)) askAfterRun(finishingQuestion(finished));
 	});
 
 	pi.registerCommand("task", {
-		description: "The project's tasks: work on one, create, rename, finish, edit, delete or reopen one",
+		description: "The project's tasks: work on one, start, finish, edit or delete one, or open one again",
 		getArgumentCompletions: (prefix) =>
 			["new", "finish"].filter((word) => word.startsWith(prefix)).map((word) => ({ value: word, label: word })),
-		handler: async (args, ctx) => {
-			const [sub = "", name, ...goal] = args.trim().split(/\s+/);
-			if (sub === "new") {
-				if (!name) {
-					ctx.ui.notify("/task new <name> [goal] creates a task, as fix-login", "warning");
-					return;
-				}
-				try {
-					const task = await taskSession.create(name, { goal: goal.join(" ") }, undefined, "you");
-					ctx.ui.notify(`Created the task ${task.name} for this session`, "info");
-				} catch (error) {
-					ctx.ui.notify((error as Error).message, "error");
-				}
-				return;
-			}
-			if (sub === "finish") {
-				const task = taskSession.current();
-				if (!task) ctx.ui.notify("This session has no task to finish; /task finishes any of them", "warning");
-				else if (ctx.mode !== "tui") {
-					await taskSession.finish(name ? [name, ...goal].join(" ") : "Finished");
-					ctx.ui.notify(`Finished ${task.name}`, "info");
-				} else await finishWithDialog(ctx, task, { byAgent: false });
-				return;
-			}
-			if (sub) {
-				ctx.ui.notify(TASK_USAGE, "warning");
-				return;
-			}
-			if (ctx.mode !== "tui") {
-				const project = taskSession.project;
-				const tasks = project ? listTasks(project).filter((task) => task.status === "open") : [];
-				ctx.ui.notify(tasks.length > 0 ? tasks.map((task) => task.name).join("\n") : "No open tasks.", "info");
-				return;
-			}
-			await showTasks(ctx);
-		},
+		handler: withKalfa(runTask),
 	});
-
-	pi.registerCommand("idea", {
-		description: "Note an idea with /idea <text>, --general for one of no project; /idea shows them",
-		handler: async (args, ctx) => {
-			const general = /(^|\s)--general(\s|$)/.test(args);
-			const typed = args.replace(/(^|\s)--general(?=\s|$)/, " ").trim();
-			if (typed) {
-				try {
-					const idea = await addProjectIdea(ctx, typed, general);
-					ctx.ui.notify(`Added the idea "${idea.title}"${idea.general ? " to the general ones" : ""}`, "info");
-				} catch (error) {
-					ctx.ui.notify((error as Error).message, "error");
-				}
-				return;
-			}
-			if (ctx.mode !== "tui") {
-				ctx.ui.notify("/idea shows the ideas in the interactive mode; /idea <text> adds one", "info");
-				return;
-			}
-			await showIdeas(ctx);
-		},
+	pi.registerCommand("note", {
+		description: "Keep a thought for later with /note <text>, --general for every project; /note shows them",
+		handler: withKalfa(runNote),
+	});
+	pi.registerCommand("learned", {
+		description: "The rules and records that agents wrote down lately, to take back what you do not want",
+		handler: withKalfa(runLearned),
 	});
 }

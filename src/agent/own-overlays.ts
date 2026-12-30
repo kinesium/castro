@@ -1,9 +1,8 @@
-// Castro's own sheets over the agent's transcript, such as /task, /idea and /lessons: where they show, their colors, and
+// Castro's own sheets over the agent's transcript, such as /task, /note and /learned: where they show, their colors, and
 // the folder of files they list, read again as it changes. They open upward from where the message box is, over the
 // page rather than in it, so nothing in it moves. pi reports every custom component an extension shows as a prompt
 // waiting for you, which Castro passes on to Casterm and the orchestrator as waiting; these sheets ask you nothing, so
 // their prompt events are told apart and left out.
-import { existsSync, watch } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Component, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 import { easeOut, Motion } from "../tui/motion.ts";
@@ -15,8 +14,6 @@ const AFTERWARDS_MS = 50;
 const HEIGHT_SHARE = 0.8;
 /** How long a sheet takes to open. */
 const OPENS_MS = 200;
-/** How often an overlay reads its list again, for changes its folder's events miss. */
-const REREAD_MS = 2000;
 
 /** Where Castro's sheets show: over the message box, with the foot below them, however many lines that has. */
 export const SHEET = {
@@ -124,20 +121,3 @@ export function roomOverPage(rows: number): number {
 
 /** The colors a sheet draws in, as they are now. */
 export const sheetPaint = (): Paint => look().paint;
-
-/** Calls back when a folder's files may have changed, by its events where it exists and now and then; returns how to stop. */
-export function watchFolder(dir: string, changed: () => void): () => void {
-	let watcher: ReturnType<typeof watch> | undefined;
-	if (existsSync(dir)) {
-		try {
-			watcher = watch(dir, { persistent: false, recursive: true }, changed);
-			watcher.on("error", () => watcher?.close());
-		} catch {}
-	}
-	const timer = setInterval(changed, REREAD_MS);
-	timer.unref();
-	return () => {
-		watcher?.close();
-		clearInterval(timer);
-	};
-}

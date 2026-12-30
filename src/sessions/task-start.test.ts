@@ -3,15 +3,20 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyState } from "../tasks/task-state.ts";
-import { createTask, readTask } from "../tasks/tasks.ts";
-import { ensureProjectDir, withoutRepositoryVariables, workspaceOf } from "../workspace.ts";
+import { aTask } from "../../test/support/a-task.ts";
+import { standInKalfa } from "../../test/support/stand-in-kalfa.ts";
+import { withoutRepositoryVariables, workspaceOf } from "../workspace.ts";
 import { planStart, startOnTask, typedPath } from "./task-start.ts";
 
 let root: string;
+let kalfa: ReturnType<typeof standInKalfa>;
 
 beforeEach(() => {
 	root = realpathSync(mkdtempSync(join(tmpdir(), "castro-start-")));
+	kalfa = standInKalfa(root, {
+		"planner task start": "Task let-people-in started: /memory/tasks/let-people-in.md",
+		"planner task update": "Task cart updated",
+	});
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -33,21 +38,21 @@ function repository(name: string): string {
 	return dir;
 }
 
+const projectAt = (folder: string) => workspaceOf(folder).projectDir;
+
 describe("starting an agent on a task", () => {
-	it("starts in a checkout of the task's project, and refuses one of another project", async () => {
+	it("starts in a checkout of the task's project, and refuses one of another project", () => {
 		const app = repository("app");
 		const other = repository("other");
-		const project = ensureProjectDir(workspaceOf(app));
-		const task = await createTask(project, { name: "cart", state: emptyState(), branch: "feat/cart" });
+		const task = aTask("cart", { project: projectAt(app), branches: ["feat/cart"] });
 		expect(planStart(app, { task, main: app })).toMatchObject({ kind: "checkout", workspace: { root: app } });
 		expect(() => planStart(other, { task, main: app })).toThrow(/is not a checkout of app, which cart belongs to/);
 	});
 
-	it("makes a worktree on the task's branch at a path that does not exist, and tells its first session", async () => {
+	it("makes a worktree on the task's branch at a path that does not exist", async () => {
 		const app = repository("app");
 		git(app, "branch", "feat/cart");
-		const project = ensureProjectDir(workspaceOf(app));
-		const task = await createTask(project, { name: "cart", state: emptyState(), branch: "feat/cart" });
+		const task = aTask("cart", { project: projectAt(app), branches: ["feat/cart"] });
 		const path = join(root, "worktrees", "app-cart");
 		expect(planStart(path, { task, main: app })).toMatchObject({
 			kind: "worktree",
@@ -55,36 +60,51 @@ describe("starting an agent on a task", () => {
 			existing: true,
 		});
 		const started = await startOnTask(path, { task, main: app });
-		expect(started.there).toBe(false);
-		expect(started.said).toBe(`Start it with: cd ${path} && castro --task cart`);
-		expect(workspaceOf(path).projectDir).toBe(project);
-		expect(readTask(project, "cart")?.fresh).toEqual([path]);
+		expect(started).toEqual({ there: false, said: `Start it with: cd ${path} && castro --task cart` });
+		expect(projectAt(path)).toBe(task.project);
+		expect(kalfa.asked()).toEqual([]);
 	});
 
-	it("puts a new task of a git project on a new branch named after it, and a task of another on a new folder", async () => {
+	it("gives a task without a branch a new one named after it", async () => {
 		const app = repository("app");
-		const project = ensureProjectDir(workspaceOf(app));
+		const task = aTask("cart", { project: projectAt(app) });
+		const path = join(root, "app-cart");
+		await startOnTask(path, { task, main: app });
+		expect(kalfa.asked()).toMatchObject([
+			{ args: ["planner", "task", "update", "--task", "cart", "--add-branch", "cart"], cwd: path },
+		]);
+	});
+
+	it("puts a new task of a git project on a new branch named after it, and a task of another in a new folder", async () => {
+		const app = repository("app");
 		const path = join(root, "app-login");
-		expect(planStart(path, { name: "login", project, main: app })).toMatchObject({
+		const target = { goal: "Let people in", project: projectAt(app), main: app };
+		expect(planStart(path, target)).toMatchObject({
 			kind: "worktree",
-			branch: "login",
+			branch: "let-people-in",
 			existing: false,
 			base: "main",
 		});
-		await startOnTask(path, { name: "login", goal: "Let people in", project, main: app });
-		expect(readTask(project, "login")).toMatchObject({ branches: ["login"], fresh: [path] });
+		const { said } = await startOnTask(path, target);
+		expect(said).toBe(`Start it with: cd ${path} && castro --task let-people-in`);
+		// A goal none of whose letters can be in a branch's name leaves that to the folder.
+		expect(planStart(join(root, "app-najava"), { ...target, goal: "Поправи ја најавата" })).toMatchObject({
+			branch: "app-najava",
+		});
 
 		const fresh = join(root, "new", "tool");
-		await startOnTask(fresh, { name: "first", goal: "Start it", project: undefined });
+		await startOnTask(fresh, { goal: "Start it" });
 		expect(existsSync(fresh)).toBe(true);
-		expect(readTask(workspaceOf(fresh).projectDir, "first")?.state.sections.goal).toBe("Start it");
+		expect(kalfa.asked()).toMatchObject([
+			{ args: ["planner", "task", "start", "--", "Let people in"], cwd: path },
+			{ args: ["planner", "task", "start", "--", "Start it"], cwd: fresh },
+		]);
 	});
 
-	it("starts a task of a project outside git only in its folder", async () => {
+	it("starts a task of a project outside git only in its folder", () => {
 		const folder = join(root, "notes");
 		mkdirSync(folder);
-		const project = ensureProjectDir(workspaceOf(folder));
-		const task = await createTask(project, { name: "write", state: emptyState() });
+		const task = aTask("write", { project: projectAt(folder) });
 		expect(() => planStart(join(root, "elsewhere"), { task, main: folder })).toThrow(
 			/outside git, so it starts in its folder/,
 		);

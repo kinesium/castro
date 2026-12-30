@@ -1,13 +1,12 @@
 // Handoffs (CONTEXT.md, "Handoff"; ADR-0005; the spec's "Context renewal"): what Castro asks the agent for in the
 // handoff's turn, what it keeps of the answer, the file it keeps in the project's folder, the message a continued
-// session starts with, and compaction's summary built from the task state. All of it stays lean: the agent is asked
-// for at most about 1,500 tokens, an answer past twice that is cut in the middle, and so is each message of your last
-// exchange past about 3,000 tokens, the whole of which stays in the session carried on from.
+// session starts with, and compaction's summary built from what kalfa has of the session's task. All of it stays lean:
+// the agent is asked for at most about 1,500 tokens, an answer past twice that is cut in the middle, and so is each
+// message of your last exchange past about 3,000 tokens, the whole of which stays in the session carried on from.
 import { getCacheWarmingDelayMs } from "@earendil-works/pi-ai";
 import { shortSessionId } from "../history/briefing.ts";
-import { writeFrontMatter } from "../tasks/front-matter.ts";
-import { estimateTokens, renderStateForAgent } from "../tasks/task-state.ts";
-import type { Task } from "../tasks/tasks.ts";
+import { estimateTokens } from "../tokens.ts";
+import { writeFrontMatter } from "./front-matter.ts";
 
 export type HandoffReason = "threshold" | "asked" | "idle" | "switch" | "limit";
 
@@ -95,7 +94,8 @@ export interface HandoffAsk {
 	limit?: string;
 	/** What you asked the continued session to focus on. */
 	focus?: string;
-	hasTask: boolean;
+	/** What kalfa says of the session's work, which the handoff must keep and which it loads again by itself. */
+	keep?: string;
 }
 
 function why(ask: HandoffAsk): string {
@@ -117,13 +117,12 @@ function why(ask: HandoffAsk): string {
 export function handoffPrompt(ask: HandoffAsk): string {
 	return [
 		why(ask),
-		"The continued session starts from the system prompt, with the task state, then your handoff and the user's last message and your last answer, word for word; nothing else of this session reaches it.",
-		ask.hasTask
-			? "First bring the task state up to date with the task tool: tick the finished steps, and add the decisions with why and the open questions it does not hold yet. Give this session's line with it."
-			: "First give this session's line with the task tool.",
+		"The continued session starts from the system prompt, then your handoff and the user's last message and your last answer, word for word; nothing else of this session reaches it.",
+		...(ask.keep ? [ask.keep] : []),
+		"First give this session's line with the history tool.",
 		`Then answer with the handoff alone, in Markdown under these four headings, in at most about ${HANDOFF_WORDS.toLocaleString("en-US")} words:`,
 		HANDOFF_HEADINGS.map((heading) => `## ${heading}`).join("\n"),
-		"Write what the task state does not hold and the continued session could not find again: exact error messages, dead ends and why they failed, commands that matter, edits left half done. Castro adds the files changed, the commits and the commands run itself.",
+		"Write what the continued session could not find again: exact error messages, dead ends and why they failed, commands that matter, edits left half done. Castro adds the files changed, the commits and the commands run itself.",
 		...(ask.focus ? [`The user asks the continued session to focus on: ${ask.focus}`] : []),
 	].join("\n\n");
 }
@@ -231,11 +230,11 @@ export function renderHandoffFile(source: HandoffSource, handoff: string, facts:
 	return writeFrontMatter(header, `${[handoff, ...factsSection(facts)].join("\n\n")}\n`);
 }
 
-/** Compaction's summary, as the safety net for a run that overflows: the task state now, and what Castro collected. */
-export function compactionSummary(task: Task, facts: string): string {
+/** Compaction's summary, as the safety net for a run that overflows: the brief of its task, and what Castro collected. */
+export function compactionSummary(task: string, brief: string, facts: string): string {
 	return [
-		`The earlier part of this session was compacted to fit the model's context window. Its task ${task.name} holds what it was doing; its task state now:`,
-		renderStateForAgent(task.state) || "(empty)",
+		`The earlier part of this session was compacted to fit the model's context window. Its task ${task} holds what it was doing:`,
+		brief,
 		...factsSection(facts),
 	].join("\n\n");
 }

@@ -1,257 +1,252 @@
-// A project's tasks (CONTEXT.md, "Task"; the spec's "Tasks and sessions"): each in a folder of its own under the
-// project's folder, tasks/<name>/task.md, its state in Markdown under a header Castro keeps with its id, status,
-// branches, the ideas it took up and its sessions. The id stays as a task is renamed, so the sessions on it keep it.
-// Every change reads, changes and writes the file under the project's tasks lock.
-import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { writeFileAtomically } from "../atomic-write.ts";
-import { type Header, headerList, headerText, parseFrontMatter, writeFrontMatter } from "./front-matter.ts";
-import { withLock } from "./lock.ts";
-import { goalLine, type Progress, parseState, progressOf, renderStateFile, type TaskState } from "./task-state.ts";
+// Tasks as kalfa keeps them (CONTEXT.md, "Task"; ADR-0031), for the screens that show them: the message box, /task, the
+// landing and the orchestrator. Castro asks kalfa for all of them at once and draws from what it said last, so a screen
+// never waits; whoever shows them asks again as they open and when kalfa's files change (src/tasks/watch.ts). Every
+// change is a command of kalfa.
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { usesKalfa } from "../kalfa/choice.ts";
+import { KalfaError, type KalfaRun, kalfa, kalfaJson } from "../kalfa/program.ts";
+import { projectDirs, readProjectFile, workspaceOf } from "../workspace.ts";
 
-export type TaskStatus = "open" | "finished";
+export interface Step {
+	text: string;
+	done: boolean;
+}
 
 export interface Task {
-	/** Its short name, which names its folder and which you type, as in castro --task. */
-	name: string;
-	/** The project folder it belongs to. */
-	project: string;
-	/** Stays as it is renamed. */
+	/** What names it, as in castro --task. */
 	id: string;
-	status: TaskStatus;
-	/** When it was created, in milliseconds since the epoch. */
+	/** Castro's folder of the project it belongs to; empty for one whose project is not on this machine. */
+	project: string;
+	/** What the project is called, as castro. */
+	label: string;
+	/** The project's folder, where kalfa knows it. */
+	folder?: string;
+	status: "open" | "finished";
+	goal: string;
+	/** What is true once it is done. */
+	doneWhen?: string;
+	/** When it was started, last written and finished, in milliseconds since the epoch. */
 	created: number;
-	/** When it was last worked on. */
 	worked: number;
 	finished?: number;
 	branches: string[];
-	/** The ideas it took up, by their ids. */
-	ideas: string[];
-	/** The sessions that worked on it, by their ids. */
-	sessions: string[];
-	/** Worktrees made for it that no session has started in yet, which its first session there sets up. */
-	fresh: string[];
-	state: TaskState;
+	steps: Step[];
+	/** What comes next, in one line. */
+	next?: string;
+	/** Its file, which you can open in the editor. */
+	file: string;
+}
+
+/** A task in kalfa's JSON, as much of it as Castro shows. */
+interface KalfaTask {
+	id: string;
+	goal: string;
+	status: "open" | "closed";
+	branches: string[];
+	doneWhen?: string;
+	started: string;
+	startedAt?: string;
+	closed?: string;
+	closedAt?: string;
+	updated: string;
+	record: string;
+	next?: string;
+	live?: { steps: Step[] };
+	/** The project's key, as github.com/kinesium/castro, and its folder. */
+	project?: string;
+	folder?: string;
 }
 
 /** How long an open task can go untouched before it shows as stale. */
 export const STALE_MS = 14 * 24 * 60 * 60 * 1000;
 
-const NAME = /^[a-z0-9][a-z0-9._-]*$/;
-const MAX_NAME = 48;
+const MAX_ID = 40;
 
-export function tasksDir(project: string): string {
-	return join(project, "tasks");
-}
-
-export function taskFile(project: string, name: string): string {
-	return join(tasksDir(project), name, "task.md");
-}
-
-/** Why a name cannot be a task's, or undefined if it can. */
-export function taskNameProblem(name: string): string | undefined {
-	if (!name) return "A task needs a name";
-	if (name.length > MAX_NAME) return `A task's name is at most ${MAX_NAME} characters`;
-	if (!NAME.test(name))
-		return "A task's name is lowercase letters, digits, dots, dashes and underscores, as in fix-login";
-	return undefined;
-}
-
-/** A name as you might type it, made a task's: lowercase, with dashes for spaces. */
-export function asTaskName(text: string): string {
-	return text
-		.trim()
+/** A task's id made of what you typed, cut at a word's end: Fix the login becomes fix-the-login. Empty where no letter of it can be in one. */
+export function asTaskId(text: string): string {
+	const id = text
 		.toLowerCase()
-		.replace(/[\s/]+/g, "-")
-		.replace(/[^a-z0-9._-]/g, "")
-		.replace(/-{2,}/g, "-")
-		.replace(/^[-._]+|[-.]+$/g, "")
-		.slice(0, MAX_NAME);
+		.replace(/[^a-z0-9._-]+/g, "-")
+		.replace(/^[^a-z0-9]+|[-.]+$/g, "");
+	if (id.length <= MAX_ID) return id;
+	const lastWord = id.lastIndexOf("-", MAX_ID);
+	return id.slice(0, lastWord > 0 ? lastWord : MAX_ID).replace(/[-.]+$/, "");
 }
 
-function time(header: Header, key: string): number | undefined {
-	const text = headerText(header, key);
-	const parsed = text ? Date.parse(text) : Number.NaN;
-	return Number.isNaN(parsed) ? undefined : parsed;
+/** Castro's folder of the projects that kalfa names by a key, from what each folder says it is of. */
+function projectsByKey(home: string): Map<string, string> {
+	return new Map(
+		projectDirs(home).flatMap((dir) => {
+			const identity = readProjectFile(dir)?.identity;
+			return identity ? [[identity.toLowerCase(), dir] as const] : [];
+		}),
+	);
 }
 
-function iso(ms: number): string {
-	return new Date(ms).toISOString();
-}
+/** Castro's folder of the project in each folder, which git is asked for once, as it takes several processes. */
+const projectAt = new Map<string, string>();
 
-/** A task as its file has it, or undefined if there is none. */
-export function readTask(project: string, name: string): Task | undefined {
-	let text: string;
-	try {
-		text = readFileSync(taskFile(project, name), "utf8");
-	} catch {
-		return undefined;
+function projectOf({ project = "", folder }: KalfaTask, byKey: ReadonlyMap<string, string>, home: string): string {
+	const found = folder && projectAt.get(folder);
+	if (found) return found;
+	if (folder && existsSync(folder)) {
+		try {
+			const { projectDir } = workspaceOf(folder, home);
+			projectAt.set(folder, projectDir);
+			return projectDir;
+		} catch {}
 	}
-	const { header, body } = parseFrontMatter(text);
-	const created = time(header, "created") ?? 0;
+	return byKey.get(project) ?? "";
+}
+
+function taskOf(task: KalfaTask, project: string): Task {
+	const finished = task.closedAt ?? task.closed;
 	return {
-		name,
-		project,
-		id: headerText(header, "id") ?? name,
-		status: headerText(header, "status") === "finished" ? "finished" : "open",
-		created,
-		worked: time(header, "worked") ?? created,
-		finished: time(header, "finished"),
-		branches: headerList(header, "branches"),
-		ideas: headerList(header, "ideas"),
-		sessions: headerList(header, "sessions"),
-		fresh: headerList(header, "fresh"),
-		state: parseState(body),
-	};
-}
-
-export function renderTask(task: Task): string {
-	const header: Header = {
 		id: task.id,
-		status: task.status,
-		created: iso(task.created),
-		worked: iso(task.worked),
-		...(task.finished === undefined ? {} : { finished: iso(task.finished) }),
+		project,
+		label: (task.folder ?? task.project ?? "").split("/").at(-1) ?? "",
+		...(task.folder && { folder: task.folder }),
+		status: task.status === "open" ? "open" : "finished",
+		goal: task.goal,
+		...(task.doneWhen && { doneWhen: task.doneWhen }),
+		created: Date.parse(task.startedAt ?? task.started),
+		worked: Date.parse(task.updated),
+		...(finished && { finished: Date.parse(finished) }),
 		branches: task.branches,
-		ideas: task.ideas,
-		sessions: task.sessions,
-		fresh: task.fresh,
+		steps: task.live?.steps ?? [],
+		...(task.next && { next: task.next }),
+		file: task.record,
 	};
-	return writeFrontMatter(header, renderStateFile(task.name, task.state));
 }
 
-function writeTask(task: Task): void {
-	writeFileAtomically(taskFile(task.project, task.name), renderTask(task));
+/** What kalfa said last. */
+let known: readonly Task[] = [];
+let loading: Promise<readonly Task[]> | undefined;
+let again = false;
+const listeners = new Set<() => void>();
+
+/** Calls back each time kalfa said which tasks there are; returns how to stop. */
+export function onTasksKnown(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
 }
 
-/** Every task of a project, open or finished. */
-export function listTasks(project: string): Task[] {
-	let entries: string[];
-	try {
-		entries = readdirSync(tasksDir(project));
-	} catch {
-		return [];
+/** Asks kalfa for every project's tasks. Asked while it is asking, it asks once more after that. */
+export function loadTasks(home: string = homedir()): Promise<readonly Task[]> {
+	if (loading) {
+		again = true;
+		return loading;
 	}
-	return entries.flatMap((entry) => (entry.startsWith(".") ? [] : (readTask(project, entry) ?? [])));
+	const load = async (): Promise<readonly Task[]> => {
+		do {
+			again = false;
+			if (!usesKalfa(home)) {
+				known = [];
+				continue;
+			}
+			const { tasks } = await kalfaJson<{ tasks: KalfaTask[] }>(["planner", "task", "list", "--all"], { cwd: home });
+			const byKey = projectsByKey(home);
+			known = tasks.map((task) => taskOf(task, projectOf(task, byKey, home)));
+		} while (again);
+		for (const listener of listeners) listener();
+		return known;
+	};
+	loading = load().finally(() => {
+		loading = undefined;
+	});
+	return loading;
 }
 
-/** The project's open tasks, the latest worked on first. */
-export function openTasks(project: string): Task[] {
-	return listTasks(project)
-		.filter((task) => task.status === "open")
+/** Every task of a project that kalfa told of. */
+export function listTasks(project: string): Task[] {
+	return known.filter((task) => task.project === project);
+}
+
+/** Every project's open tasks, or one's, the latest worked on first. */
+export function openTasks(project?: string): Task[] {
+	return known
+		.filter((task) => task.status === "open" && (project === undefined || task.project === project))
 		.sort((a, b) => b.worked - a.worked);
 }
 
 export function findTask(project: string, id: string): Task | undefined {
-	return listTasks(project).find((task) => task.id === id);
+	return known.find((task) => task.id === id && task.project === project);
 }
 
-/** The task a branch belongs to, open ones first, then the latest worked on. */
-export function taskForBranch(project: string, branch: string): Task | undefined {
-	return listTasks(project)
-		.filter((task) => task.branches.includes(branch))
-		.sort((a, b) => (a.status === b.status ? b.worked - a.worked : a.status === "open" ? -1 : 1))[0];
+/** The task a session works on, by its id and the folder it runs in; none where kalfa says there is none. Throws where it does not answer. */
+export async function taskOfSession(run: KalfaRun): Promise<string | undefined> {
+	try {
+		return (await kalfaJson<{ task: KalfaTask }>(["planner", "task", "show"], run)).task.id;
+	} catch (error) {
+		if (error instanceof KalfaError && error.code !== undefined) return undefined;
+		throw error;
+	}
+}
+
+/** What an agent that goes on with a task reads of it: where it stands, and what comes next. */
+export function taskBrief(id: string, run: KalfaRun): Promise<string> {
+	return kalfa(["planner", "task", "show", "--brief", "--task", id], run);
 }
 
 export function isStale(task: Task, now: number = Date.now()): boolean {
 	return task.status === "open" && now - task.worked > STALE_MS;
 }
 
-export function progress(task: Task): Progress {
-	return progressOf(task.state);
+export interface Progress {
+	done: number;
+	total: number;
 }
 
-export function goal(task: Task): string {
-	return goalLine(task.state);
+export function progress({ steps }: Pick<Task, "steps">): Progress {
+	return { done: steps.filter(({ done }) => done).length, total: steps.length };
 }
 
-/** A task's name with the plan's progress, as the message box, Casterm and the orchestrator show it: restart-command 2/5. */
-export function taskLabel(task: Pick<Task, "name" | "state">): string {
-	const { done, total } = progressOf(task.state);
-	return total > 0 ? `${task.name} ${done}/${total}` : task.name;
+/** A task's name with its steps' progress, as the message box, Casterm and the orchestrator show it: fix-login 2/5. */
+export function taskLabel(task: Pick<Task, "id" | "steps">): string {
+	const { done, total } = progress(task);
+	return total > 0 ? `${task.id} ${done}/${total}` : task.id;
 }
 
 export interface NewTask {
-	name: string;
-	state: TaskState;
-	/** The branch it is created on, unless that is the default branch. */
-	branch?: string;
-	ideas?: string[];
-	session?: string;
-	/** A worktree made for it that no session has started in yet. */
-	fresh?: string;
+	goal: string;
+	id?: string;
+	/** Its branches where they are not the one the folder is on. */
+	branches?: readonly string[];
 }
 
-/** Creates a task, or throws saying why it cannot be. */
-export async function createTask(project: string, created: NewTask, now: number = Date.now()): Promise<Task> {
-	const problem = taskNameProblem(created.name);
-	if (problem) throw new Error(problem);
-	return await withLock(tasksDir(project), () => {
-		const existing = readTask(project, created.name);
-		if (existing)
-			throw new Error(
-				existing.status === "open"
-					? `The task ${created.name} exists already`
-					: `A finished task is named ${created.name}; reopen it with /task, or choose another name`,
-			);
-		const task: Task = {
-			name: created.name,
-			project,
-			id: randomBytes(4).toString("hex"),
-			status: "open",
-			created: now,
-			worked: now,
-			branches: created.branch ? [created.branch] : [],
-			ideas: created.ideas ?? [],
-			sessions: created.session ? [created.session] : [],
-			fresh: created.fresh ? [created.fresh] : [],
-			state: created.state,
-		};
-		writeTask(task);
-		return task;
-	});
+/** Starts a task in the folder of the run, and gives its id. */
+export async function createTask({ goal, id, branches }: NewTask, run: KalfaRun): Promise<string> {
+	const named = branches?.flatMap((branch) => ["--branch", branch]) ?? [];
+	const said = await kalfa(
+		["planner", "task", "start", ...named, ...(id ? ["--task", id] : []), "--", goal || id || ""],
+		// Yours, not an agent's, so it needs no finish line yet.
+		{ ...run, session: undefined },
+	);
+	const started = /^Task (\S+) started/.exec(said)?.[1];
+	if (!started) throw new Error(`kalfa said "${said}" of the new task`);
+	return started;
 }
 
-/**
- * Changes a task under the lock, by its id, reading it afresh first; change returns the task as it should be, or
- * throws to leave it as it was. Undefined if the task is gone.
- */
-export async function changeTask(project: string, id: string, change: (task: Task) => Task): Promise<Task | undefined> {
-	return await withLock(tasksDir(project), () => {
-		const task = findTask(project, id);
-		if (!task) return undefined;
-		const changed = change(task);
-		if (changed.name !== task.name) throw new Error("A task is renamed with renameTask");
-		writeTask(changed);
-		return changed;
-	});
+/** Makes a task the one of the session, and gives what its agent should read of that. */
+export function switchTask(id: string, run: KalfaRun): Promise<string> {
+	return kalfa(["planner", "task", "switch", id], run);
 }
 
-export async function renameTask(project: string, id: string, name: string): Promise<Task> {
-	const problem = taskNameProblem(name);
-	if (problem) throw new Error(problem);
-	return await withLock(tasksDir(project), () => {
-		const task = findTask(project, id);
-		if (!task) throw new Error("The task is gone");
-		if (task.name === name) return task;
-		if (existsSync(join(tasksDir(project), name))) throw new Error(`A task is named ${name} already`);
-		renameSync(join(tasksDir(project), task.name), join(tasksDir(project), name));
-		const renamed = { ...task, name };
-		writeTask(renamed);
-		return renamed;
-	});
+/** Closes a task, with your words on what came of it. */
+export async function closeTask(task: Task, outcome: string, run: KalfaRun): Promise<void> {
+	const answer = task.doneWhen ? `\n**Done when:** holds — ${outcome}\n` : "";
+	await kalfa(["planner", "task", "close", "--task", task.id], { ...run, input: `**Done:** ${outcome}\n${answer}` });
 }
 
-export async function deleteTask(project: string, id: string): Promise<Task | undefined> {
-	return await withLock(tasksDir(project), () => {
-		const task = findTask(project, id);
-		if (task) rmSync(join(tasksDir(project), task.name), { recursive: true, force: true });
-		return task;
-	});
+export async function reopenTask(task: Task, run: KalfaRun): Promise<void> {
+	await kalfa(["planner", "task", "reopen", "--task", task.id], run);
 }
 
-/** Adds what has to be on a list, if it is not. */
-export function withItem(list: readonly string[], item: string): string[] {
-	return list.includes(item) ? [...list] : [...list, item];
+export async function removeTask(task: Task, run: KalfaRun): Promise<void> {
+	await kalfa(["planner", "task", "remove", task.id], run);
+}
+
+export async function addBranch(id: string, branch: string, run: KalfaRun): Promise<void> {
+	await kalfa(["planner", "task", "update", "--task", id, "--add-branch", branch], run);
 }

@@ -7,9 +7,10 @@ import { takePackageNotices } from "./castro-package-installs.ts";
 import { checkpointTurns } from "./checkpoint-turns.ts";
 import { agentAndEditor } from "./editor.ts";
 import { registerFileTools } from "./file-tools.ts";
-import { handoffs } from "./handoff.ts";
+import { handoffs, handoffUnderWay } from "./handoff.ts";
 import { historyInterface } from "./history.ts";
-import { lessonsInterface } from "./lessons.ts";
+import { kalfaInterface } from "./kalfa.ts";
+import { kalfaCommand } from "./kalfa-command.ts";
 import { castroLook } from "./look/extension.ts";
 import { linkedMarkdown } from "./markdown.ts";
 import { sessionMemory } from "./memory.ts";
@@ -26,10 +27,11 @@ import { trackUsage } from "./usage-tracking.ts";
 /** Castro's code inside pi, written as an ordinary pi extension (ADR-0014). */
 export function castroExtension(pi: ExtensionAPI): void {
 	reportToCasterm(pi);
-	// Before the open session, which publishes the session's task as it starts, and the memory, whose briefing names the
-	// task's branch first; lessons are the project's, which the session's task knows as it starts.
+	// First where the session is, which kalfa and the memory ask, and whose task the open session publishes. kalfa hears
+	// a message as you typed it, before the handlers that add to it.
 	tasksInterface(pi);
-	lessonsInterface(pi);
+	kalfaInterface(pi, handoffUnderWay);
+	kalfaCommand(pi);
 	historyInterface(pi);
 	sessionMemory(pi);
 	openSession(pi);

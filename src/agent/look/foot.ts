@@ -16,10 +16,9 @@ const TIGHT = 0.6;
 export interface FootFacts {
 	/** The project's name, with the folder in it where the session runs in one. */
 	place: string;
-	/** How many other sessions wait for you, commands run in the background, and lessons wait for review. */
+	/** How many other sessions wait for you, and commands run in the background. */
 	waiting: number;
 	background: number;
-	lessons: number;
 }
 
 export function footRows(look: Look, facts: FootFacts, wide: number): Row[] {
@@ -53,12 +52,11 @@ export function footRows(look: Look, facts: FootFacts, wide: number): Row[] {
 			{ line: [air], rank },
 		];
 	};
-	const { waiting, background, lessons } = facts;
+	const { waiting, background } = facts;
 	const { known } = look;
 	const right: Piece[] = [
 		...counted("sessions", waiting, `● ${waiting} waiting for you`, tones.asks, 1),
 		...counted("background", background, `▸ ${background} in the background`, tones.muted, 2),
-		...counted("lessons", lessons, `✎ ${lessons} to review`, tones.muted, 6),
 		...(known?.tokens ?? []).map((tokens, index) => ({ line: [run(tokens, tones.faint), air], rank: 8 + index })),
 		...(known?.cost ? [{ line: [run(`$${known.cost.toFixed(2)}`, tones.muted), air], rank: 5 }] : []),
 		...(known?.windows ?? []).map((window, index) => ({

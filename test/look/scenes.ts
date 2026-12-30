@@ -64,16 +64,21 @@ All 4 tests pass. Want me to cover the boundary with a test of its own?`,
 	},
 ];
 
+/** What the agent runs to start a task and say where it stands. */
+const startTask = (id: string, goal: string, doneWhen: string, steps: string[]) =>
+	`kalfa planner task start "${goal}" --task ${id} --done-when "${doneWhen}"\nkalfa planner task update <<'EOF'\n**Steps:**\n${steps.map((step) => `- ${step}`).join("\n")}\nEOF`;
+
 const TASKS: LookReply[] = [
 	{
 		calls: [
 			[
-				"task",
+				"bash",
 				{
-					action: "create",
-					name: "tide-tables",
-					goal: "Harbor serves the tides of each quay",
-					plan: "- [x] Read the almanac\n- [ ] Serve it\n- [ ] Cache it for a day",
+					command: startTask("tide-tables --no-branch", "Harbor serves the tides of each quay", "the page shows them", [
+						"[x] Read the almanac",
+						"[ ] Serve it",
+						"[ ] Cache it for a day",
+					]),
 				},
 			],
 		],
@@ -81,29 +86,34 @@ const TASKS: LookReply[] = [
 	{
 		calls: [
 			[
-				"task",
+				"bash",
 				{
-					action: "create",
-					name: "sliding-limit",
-					goal: "A burst across the minute no longer gets through twice",
-					plan: "- [x] Find who counts\n- [x] Slide the window\n- [ ] Test the boundary",
-					line: "Made the limit's window slide",
+					command: startTask(
+						"sliding-limit",
+						"A burst across the minute no longer gets through twice",
+						"a test shows it",
+						["[x] Find who counts", "[x] Slide the window", "[ ] Test the boundary"],
+					),
 				},
 			],
-			["idea", { action: "add", title: "Say when the next slot is free", text: "Answer 429 with Retry-After" }],
-			["idea", { action: "add", title: "A page with every key's use", text: "One page, no login" }],
 			[
-				"lesson",
+				"bash",
 				{
-					action: "propose",
-					title: "Run the tests with STEP=0 here, which skips their waits",
-					text: "test.js waits a quarter of a second for each test; STEP=0 turns that off.",
-					why: "The suite took two seconds each time for nothing.",
+					command:
+						'kalfa planner note add --title "Say when the next slot is free" <<< "Answer 429 with Retry-After"; kalfa planner note add --title "A page with every key\'s use" <<< "One page, no login"',
 				},
 			],
+			[
+				"bash",
+				{
+					command:
+						'kalfa rules add --layer project --summary "Run the tests with STEP=0 here, which skips their waits" <<< "test.js waits a quarter of a second for each test; STEP=0 turns that off."',
+				},
+			],
+			["history", { action: "line", line: "Made the limit's window slide" }],
 		],
 	},
-	{ text: "Both tasks are written down, with two ideas for later." },
+	{ text: "Both tasks are written down, with two notes for later." },
 ];
 
 const QUESTIONS: LookReply = {
@@ -248,7 +258,7 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot("about");
 			await stage.press("ctrl+o");
 			await stage.send("Write down what is open.");
-			await stage.until(/two\s+ideas/, 20_000);
+			await stage.until(/two\s+notes/, 20_000);
 			await stage.wait(1500);
 			await stage.shot("tasks");
 			await stage.send("/new");
@@ -393,11 +403,11 @@ export const SCENES: Record<string, Scene> = {
 		replies: [...TASKS, ...SLIDING],
 		play: async (stage) => {
 			await stage.send("Write down what is open.");
-			await stage.until(/two\s+ideas/, 20_000);
+			await stage.until(/two\s+notes/, 20_000);
 			await stage.send("The limit counts calls by the clock. Let the minute slide.");
 			await stage.until("boundary with a test", 30_000);
 			await stage.wait(900);
-			for (const command of ["task", "idea", "lessons", "sessions", "usage", "review", "background", "history limit"]) {
+			for (const command of ["task", "note", "learned", "sessions", "usage", "review", "background", "history limit"]) {
 				await stage.send(`/${command}`);
 				await stage.wait(1300);
 				await stage.shot(command.split(" ")[0]);
@@ -409,6 +419,35 @@ export const SCENES: Record<string, Scene> = {
 			await stage.press("enter");
 			await stage.wait(1500);
 			await stage.shot("finish");
+		},
+	},
+	// Choosing how agents work, with a task and a lesson that Castro kept itself before.
+	kalfa: {
+		replies: [],
+		settings: {
+			"kalfa.json": JSON.stringify({ use: "off" }),
+			"projects/harbor-3f9a1c2e/project.json": JSON.stringify({ identity: "github.com/ana/harbor" }),
+			"projects/harbor-3f9a1c2e/tasks/tide-tables/task.md":
+				"---\nstatus: open\n---\n# tide-tables\n\n## Goal\n\nHarbor serves the tides of each quay\n",
+			"lessons/skip-waits.md": "---\nstatus: accepted\n---\n# Run the tests with STEP=0 here\n",
+		},
+		play: async (stage) => {
+			await stage.send("/kalfa");
+			await stage.until("How should agents work", 10_000);
+			await stage.wait(700);
+			await stage.shot("question");
+			await stage.press("down", "enter");
+			await stage.until("What agents work by", 10_000);
+			await stage.press("down", "down", "down", "down");
+			await stage.wait(700);
+			await stage.shot("parts");
+			await stage.press("enter");
+			await stage.until("Move them into kalfa", 20_000);
+			await stage.wait(700);
+			await stage.shot("move");
+			await stage.press("enter");
+			await stage.wait(4000);
+			await stage.shot("done");
 		},
 	},
 	// pi's other mode, whose page is the terminal's own scrollback.

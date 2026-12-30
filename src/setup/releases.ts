@@ -67,7 +67,7 @@ async function redirectOf(page: URL, source: ReleaseSource, options: ReleaseOpti
 				signal: options.signal ?? AbortSignal.timeout(30_000),
 			});
 		} catch (error) {
-			const message = `Could not reach GitHub for Castro's newest release: ${reason(error)}`;
+			const message = `Could not reach GitHub for the newest release of ${source.repository}: ${reason(error)}`;
 			throw options.signal?.aborted ? new Error(message) : new TransientError(message);
 		}
 		if (transientStatus(answer.status)) {
@@ -101,9 +101,17 @@ export function releasePackageFile(version: string): string {
 	return `castro-${version}.tar.gz`;
 }
 
-/** Its build provenance, the Sigstore bundle the release workflow publishes beside it. */
-export function releaseProvenanceFile(version: string): string {
-	return `${releasePackageFile(version)}.sigstore.json`;
+/** A file's build provenance, the Sigstore bundle the release workflow publishes beside it. */
+export function provenanceOf(file: string): string {
+	return `${file}.sigstore.json`;
+}
+
+export interface CheckedFile {
+	path: string;
+	/** The temporary folder it is in, with room for what comes out of it. */
+	dir: string;
+	/** Removes the folder. */
+	dispose(): void;
 }
 
 export interface DownloadedRelease {
@@ -116,25 +124,23 @@ export interface DownloadedRelease {
 /** Throws unless a release's provenance proves what is expected of it, as verifyProvenance does. */
 export type ProvenanceCheck = (bundle: unknown, expected: ExpectedProvenance) => void;
 
-/**
- * Downloads a release, checks its package against its build provenance, and extracts it into a temporary folder, from
- * which its own installer installs it.
- */
-export async function downloadRelease(
+/** Downloads a file of a release, and checks it against the build provenance published beside it. */
+export async function downloadChecked(
 	source: ReleaseSource,
 	release: Release,
+	file: string,
 	checkProvenance: ProvenanceCheck,
 	options: ReleaseOptions & { log?: (line: string) => void } = {},
-): Promise<DownloadedRelease> {
+): Promise<CheckedFile> {
 	const base = `${githubUrl(options.env ?? process.env)}/${source.repository}/releases/download/${encodeURIComponent(release.tag)}`;
 	const dir = mkdtempSync(join(tmpdir(), "castro-release-"));
 	const dispose = () => rmSync(dir, { recursive: true, force: true });
 	try {
-		const packageFile = releasePackageFile(release.version);
-		const provenanceFile = releaseProvenanceFile(release.version);
-		options.log?.(`Downloading Castro ${release.version} from ${base}/${packageFile}`);
+		const provenanceFile = provenanceOf(file);
+		const path = join(dir, file);
+		options.log?.(`Downloading ${base}/${file}`);
 		await download(`${base}/${provenanceFile}`, join(dir, provenanceFile), options.retryDelaysMs);
-		const sha256 = await download(`${base}/${packageFile}`, join(dir, packageFile), options.retryDelaysMs);
+		const sha256 = await download(`${base}/${file}`, path, options.retryDelaysMs);
 		let provenance: unknown;
 		try {
 			provenance = JSON.parse(readFileSync(join(dir, provenanceFile), "utf8"));
@@ -145,14 +151,34 @@ export async function downloadRelease(
 			repositoryId: source.repositoryId,
 			workflow: source.workflow,
 			ref: `refs/tags/${release.tag}`,
-			subject: { name: packageFile, sha256 },
+			subject: { name: file, sha256 },
 		});
 		options.log?.(
-			`Castro ${release.version}'s package is the one ${source.workflow} built and attested for ${release.tag}`,
+			`${file} is the one ${source.workflow} of ${source.repository} built and attested for ${release.tag}`,
 		);
+		return { path, dir, dispose };
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+}
+
+/**
+ * Downloads a release, checks its package against its build provenance, and extracts it into a temporary folder, from
+ * which its own installer installs it.
+ */
+export async function downloadRelease(
+	source: ReleaseSource,
+	release: Release,
+	checkProvenance: ProvenanceCheck,
+	options: ReleaseOptions & { log?: (line: string) => void } = {},
+): Promise<DownloadedRelease> {
+	const packageFile = releasePackageFile(release.version);
+	const { path, dir, dispose } = await downloadChecked(source, release, packageFile, checkProvenance, options);
+	try {
 		const extracted = join(dir, "package");
 		mkdirSync(extracted);
-		const tar = spawnSync("/usr/bin/tar", ["-xzf", join(dir, packageFile), "-C", extracted], { encoding: "utf8" });
+		const tar = spawnSync("/usr/bin/tar", ["-xzf", path, "-C", extracted], { encoding: "utf8" });
 		if (tar.status !== 0)
 			throw new Error(`Could not extract ${packageFile}: ${tar.stderr.trim() || tar.error?.message}`);
 		const pkg = readInstallable(join(extracted, "castro"));

@@ -182,7 +182,7 @@ describe("what the agent reads of session history", () => {
 		await scan();
 		const results = search("flaky");
 		if (!results) throw new Error("no results");
-		const text = resultsText(results, { now: NOW, taskName: () => undefined });
+		const text = resultsText(results, { now: NOW });
 		expect(text.match(/^ {2}- entry /gm)).toHaveLength(MAX_MATCHES);
 		expect(text).toContain("; 8 more sessions match, which more words narrow:");
 		expect(text).toContain("- Session s0, 1h ago: flaky test number 0 (3 matches)");
@@ -201,7 +201,7 @@ describe("what the agent reads of session history", () => {
 		await scan();
 		const found = byId("a");
 		if (!found) throw new Error("not indexed");
-		const context = { now: NOW, taskName: () => undefined };
+		const context = { now: NOW };
 		const plain = await sessionReading(found, context);
 		expect(plain).toContain("Session a in /w/shop, started 3h ago, last active 2h ago.");
 		expect(plain).toContain("It did not hand off. Its last exchange:\nUser: Carry on");

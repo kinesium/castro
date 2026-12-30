@@ -91,8 +91,8 @@ function projectOf(root: string): ProjectFacts {
 }
 
 /**
- * The project's folder, carrying over the one it had before its origin was added or changed, so its tasks and ideas
- * stay with it. Two agents may carry it over at once; the one whose rename fails finds it already moved.
+ * The project's folder, carrying over the one it had before its origin was added or changed, so its handoffs and
+ * sessions stay with it. Two agents may carry it over at once; the one whose rename fails finds it already moved.
  */
 function carriedOver(project: ProjectFacts, home: string): string {
 	const dir = projectDir(project.identity, project.name, home);

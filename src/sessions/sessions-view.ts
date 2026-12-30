@@ -17,7 +17,7 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
-import { asTaskName, goal, type Task, taskLabel } from "../tasks/tasks.ts";
+import { type Task, taskLabel } from "../tasks/tasks.ts";
 import { type KeyHint, Sheet, type SheetLine } from "../tui/hollow.ts";
 import { cut, type Line, mark, run, spread, toText, width as widthOf } from "../tui/ink.ts";
 import { Motion } from "../tui/motion.ts";
@@ -42,8 +42,7 @@ export interface SessionsSource {
 
 /** What an agent starts on: an open task, or a new one, of the project it names if any. */
 export type TaskTarget =
-	| { kind: "task"; task: Task; project: ProjectTasks }
-	| { kind: "new"; name: string; goal: string; project?: string; main?: string };
+	{ kind: "task"; task: Task; project: ProjectTasks } | { kind: "new"; goal: string; project?: string; main?: string };
 
 export interface SessionActions {
 	/** Goes to a session; says whether the view is done, and what to tell you if it stays. */
@@ -86,8 +85,7 @@ function keyOf(row: OverviewRow): string | undefined {
 
 type Asking =
 	| { kind: "message"; record: OpenSessionRecord; field: Input }
-	| { kind: "name"; project?: string; main?: string; field: Input }
-	| { kind: "goal"; name: string; project?: string; main?: string; field: Input }
+	| { kind: "goal"; project?: string; main?: string; field: Input }
 	| { kind: "path"; target: TaskTarget; field: Input };
 
 function homeShort(path: string): string {
@@ -217,7 +215,7 @@ export class SessionsView implements Component {
 			});
 		} else if (typed === "n" && this.#options.actions.start) {
 			const project = this.#projectOf(row);
-			this.#input = { kind: "name", ...project, field: this.#field("") };
+			this.#input = { kind: "goal", ...project, field: this.#field("", "its goal, as Fix the login") };
 		} else if (typed === "s" && record) {
 			void this.#act(async () => {
 				const answer = await this.#options.actions.stop(record);
@@ -265,14 +263,8 @@ export class SessionsView implements Component {
 			case "message":
 				this.#send(input.record, text);
 				return;
-			case "name": {
-				const name = asTaskName(text);
-				if (name)
-					this.#input = { kind: "goal", name, project: input.project, main: input.main, field: this.#field("") };
-				return;
-			}
 			case "goal":
-				this.#askPath({ kind: "new", name: input.name, goal: text, project: input.project, main: input.main });
+				this.#askPath({ kind: "new", goal: text, project: input.project, main: input.main });
 				return;
 			case "path": {
 				const start = this.#options.actions.start;
@@ -451,7 +443,7 @@ export class SessionsView implements Component {
 		const [branch] = task.branches;
 		const facts: Line = [run(branch ? `${branch}  ` : "", faint), run(ago(task.worked, now).padStart(3), faint)];
 		const lead: Line = [mark("○ ", faint), run("task".padEnd(9), muted)];
-		return this.#row(paint, `t${task.project}|${task.id}`, lead, taskLabel(task), goal(task), facts, width);
+		return this.#row(paint, `t${task.project}|${task.id}`, lead, taskLabel(task), task.goal, facts, width);
 	}
 
 	/** What it asks for, below the list, while it asks. */
@@ -464,11 +456,9 @@ export class SessionsView implements Component {
 		const says =
 			input.kind === "message"
 				? `${label("Message to")} ${strong(titleOf(input.record))}`
-				: input.kind === "name"
-					? label("New task's name")
-					: input.kind === "goal"
-						? `${strong(input.name)}${label("'s goal, in one line")}`
-						: `${label("Start")} ${strong(input.target.kind === "task" ? input.target.task.name : input.target.name)} ${label("in")}`;
+				: input.kind === "goal"
+					? label("New task")
+					: `${label("Start")} ${strong(input.target.kind === "task" ? input.target.task.id : input.target.goal)} ${label("in")}`;
 		const prompt = `${paint.fg(asks, "❯")} ${says}  `;
 		return ["", prompt + (input.field.render(Math.max(10, width - visibleWidth(prompt)))[0] ?? "")];
 	}

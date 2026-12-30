@@ -3,11 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { aTask } from "../../test/support/a-task.ts";
 import { withoutRepositoryVariables } from "../workspace.ts";
 import { applyFinishing, finishingPlan } from "./finishing.ts";
-import { currentBranch } from "./git.ts";
-import { emptyState } from "./task-state.ts";
-import type { Task } from "./tasks.ts";
 
 let root: string;
 
@@ -30,21 +28,7 @@ function commit(cwd: string, file: string): void {
 	git(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", file);
 }
 
-function task(branches: string[], fresh: string[] = []): Task {
-	return {
-		name: "work",
-		project: "/p",
-		id: "t1",
-		status: "finished",
-		created: 0,
-		worked: 0,
-		branches,
-		ideas: [],
-		sessions: [],
-		fresh,
-		state: emptyState(),
-	};
-}
+const task = (branches: string[]) => aTask("work", { status: "finished", branches });
 
 describe("finishing a task", () => {
 	it("ticks only what would lose nothing, saying what the rest would lose", async () => {
@@ -83,12 +67,12 @@ describe("finishing a task", () => {
 		const tree = join(root, "app-tree");
 		git(main, "worktree", "add", "-q", "-b", "here", tree);
 
-		const plan = await finishingPlan(task(["done", "here"], [tree]), main, { here: tree, sessions: [], pid: 1 });
+		const plan = await finishingPlan(task(["done", "here"]), main, { here: tree, sessions: [], pid: 1 });
 		expect(plan.choices.find((choice) => choice.target === "done")?.note).toBe(`${main} moves to main first`);
 		const outcome = await applyFinishing(plan, plan.choices, tree);
 		expect(outcome.afterQuit).toEqual({ worktree: tree, branch: "here" });
 		expect(outcome.said).toContain(`Moved ${main} to main`);
-		expect(currentBranch(main)).toBe("main");
+		expect(git(main, "branch", "--show-current")).toBe("main");
 		expect(git(main, "branch", "--list", "done")).toBe("");
 		expect(existsSync(tree)).toBe(true);
 	});

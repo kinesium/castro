@@ -3,6 +3,12 @@
 
 /** The custom entries that record which task a session works on: { id, project, name }, or { id: null } for none. */
 export const TASK_ENTRY = "castro-task";
+/** What it holds: the task the session works on from then on, or none. */
+export interface TaskEntry {
+	id: string | null;
+	project?: string;
+	name?: string;
+}
 /** The custom messages that tell a session of a background command's end, with its details. */
 export const BACKGROUND_MESSAGE = "castro-background";
 /** How the result of a bash call begins when the command went to the background rather than ending. */

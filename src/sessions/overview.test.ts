@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseState } from "../tasks/task-state.ts";
-import type { Task } from "../tasks/tasks.ts";
+import { aTask } from "../../test/support/a-task.ts";
 import type { OpenSessionRecord, SessionState } from "./open-sessions.ts";
 import { groupByWorkspace, listLines, overviewRows, type ProjectTasks, waitingCount } from "./overview.ts";
 
@@ -55,19 +54,12 @@ describe("groupByWorkspace", () => {
 });
 
 describe("overviewRows", () => {
-	const task = (project: string, id: string, worked: number, branches: string[] = []): Task => ({
-		name: id,
-		project,
-		id,
-		status: "open",
-		created: 0,
-		worked,
-		branches,
-		ideas: [],
-		sessions: [],
-		fresh: [],
-		state: parseState(`## Goal\nDo ${id}\n## Plan\n- [x] one\n- [ ] two`),
-	});
+	const steps = [
+		{ text: "one", done: true },
+		{ text: "two", done: false },
+	];
+	const task = (project: string, id: string, worked: number, branches: string[] = []) =>
+		aTask(id, { project, worked, branches, steps });
 
 	it("lists each project's tasks no session works on below its last workspace, then projects with only tasks", () => {
 		const api = {

@@ -75,7 +75,7 @@ describe("castro update across versions", () => {
 
 		// This package checks the newest release and has the release install itself.
 		const toLatest = await castro("update", "--force");
-		expect(toLatest).toContain(`Castro ${latest}'s package is the one`);
+		expect(toLatest).toContain(`castro-${latest}.tar.gz is the one`);
 		expect(toLatest).toContain(`Castro ${latest} is now the current version`);
 		expect(await current()).toBe(`castro ${latest}`);
 

@@ -1,15 +1,24 @@
 # Castro
 
-Castro is an agent harness and its workflow for all coding work, at home in the terminal.
-It runs pi unforked, and adds what pi leaves out: memory, tasks, handoffs, review, accounts and an overview of every open session.
+Castro is an agent harness for all coding work, at home in the terminal.
+It runs pi unforked, and adds what pi leaves out: handoffs, history, review, accounts and an overview of every open session, and kalfa's workflow where you choose it.
 
 ## Language
 
 ### Core
 
 **Castro**:
-The agent harness and its workflow: pi, with everything Castro adds to it.
+The agent harness: pi, with everything Castro adds to it.
 _Avoid_: the IDE, the app
+
+**kalfa**:
+The workflow agents work by, in any harness, a program of its own: their tasks, notes, rules and memory, and what they may not do.
+Castro is a harness of it, and without it a plain agent.
+_Avoid_: the workflow (when meaning the program), plugin
+
+**Module**:
+A part of kalfa you turn on or off, such as Tasks and notes or Memory, for every harness on the Mac.
+_Avoid_: extension (pi's), plugin
 
 **Casterm**:
 The terminal app made for Castro, in a repository of its own, which also runs any other agent.
@@ -70,15 +79,15 @@ Castro takes a checkpoint at each end of it.
 _Avoid_: pi's turn (one request to the model)
 
 **Task**:
-One piece of work with a goal and an end, such as a ticket, a feature, a bugfix or an investigation.
-A task belongs to a project and carries its task state across any number of sessions.
+One piece of work with a goal and an end, such as a ticket, a feature, a bugfix or an investigation, which kalfa keeps, across any number of sessions and in any harness.
+Its steps, decisions, questions and key files say where it stands.
 Tasks are optional: research, planning and grilling sessions often have none.
 _Avoid_: feature (as the unit of work), ticket, job
 
-**Idea**:
-Something you might do in a project, written down as it came to you and not yet shaped into a task; taking one up starts a task from it.
-Ideas are private, shared by all of a project's workspaces, and only you delete them; a general idea belongs to no project, until a task in one takes it up.
-_Avoid_: note, idle task, backlog item
+**Note**:
+Work you thought of and that is no task yet, a project's or one for every project, which kalfa keeps.
+Taking one up starts a task from it.
+_Avoid_: idea, backlog item
 
 **New session**:
 A session that does not continue another one.
@@ -90,7 +99,7 @@ A session that carries on from another through a handoff.
 It keeps that session's task and starts from the handoff instead of a briefing.
 
 **Briefing**:
-The short context a new session starts with: the project's open tasks and what its last few sessions did, one line each.
+What a new session is told of the project's last sessions, one line each, beside what kalfa says of its work.
 _Avoid_: digest, recap, summary
 
 **Session line**:
@@ -98,9 +107,9 @@ One line on what a session did, which the agent keeps current as it works and la
 _Avoid_: summary, session description
 
 **Handoff**:
-The note a session leaves for the continued session that carries on its work.
+The note a session leaves for the continued session that carries on its work, which kalfa keeps with the task too.
 A session hands off on its own when its context grows past the handoff threshold, when its prompt cache is about to expire while you are away, or when an account switch happens with a large context, and on request.
-_Avoid_: compaction, summary, task state (a handoff is written from the task state, not the same thing)
+_Avoid_: compaction, summary
 
 **Frozen session**:
 A session kept whole and ready while you are away: it never hands off on its own, and the provider's prompt cache is kept warm.
@@ -147,48 +156,33 @@ _Avoid_: fallback, auto-switch
 ### Agents
 
 **Subagent**:
-An agent started by another agent; always either a scout or a helper.
+An agent started by another agent; always either a scout or a worker.
 
 **Scout**:
 A hidden, read-only subagent that answers one question for another agent with a short answer.
 _Avoid_: explorer, subagent (on its own)
 
-**Helper**:
-A full Castro agent that another agent starts to do a piece of work, in a pane of its own.
-_Avoid_: worker, child agent, subagent (on its own)
-
-**Result note**:
-What a helper leaves for the agent that started it when it finishes.
-_Avoid_: handoff, report
+**Worker**:
+A session of its own that another one gives a piece of work, in a pane of Casterm, which kalfa starts and whose result it brings back.
+_Avoid_: helper, child agent, subagent (on its own)
 
 ### Memory
 
-**Short-term memory**:
-What the agent is working with right now: the session's context plus the active task state.
+**Rule**:
+How agents should work, everywhere or in one project, which kalfa keeps and gives to every session it holds for.
+_Avoid_: preference, lesson
 
-**Long-term memory**:
-Everything that outlives the work at hand: preferences, project knowledge, lessons and session history.
+**Memory record**:
+Something an agent found out or decided, which kalfa keeps, and finds when it fits the work.
+_Avoid_: lesson, note, learning
 
-**Preferences**:
-How you like agents to work, whatever the project.
-_Avoid_: rules, global memory, user memory
+**Learned**:
+The rules and memory records that agents wrote lately, which count at once, and which you look at afterwards and take back where you do not want them.
+_Avoid_: proposal, suggestion
 
 **Project knowledge**:
 What is true about a project for anyone working on it: conventions, architecture, vocabulary and decisions.
 _Avoid_: docs (on its own), project memory
-
-**Lesson**:
-A short tip that keeps agents from repeating a mistake or getting stuck, which no fix or doc removes.
-A lesson is general, for every project, or a project's own, for what its docs cannot hold; lessons are private, and kept only once you approve them.
-_Avoid_: note, learning, memory (on its own)
-
-**Proposal**:
-A lesson or preference the agent proposed, waiting for your review, which you accept, edit or reject; it never interrupts the agent's work.
-_Avoid_: suggestion, draft
-
-**Task state**:
-The working record of one task: its goal, plan, what is done and what is left, open questions and key files.
-_Avoid_: handoff, scratchpad, progress notes
 
 **Session history**:
 The recorded sessions of the past, searched only when asked.
@@ -210,7 +204,7 @@ _Avoid_: plan mode, approval mode
 
 **Proposed edit**:
 An edit or write of the agent's while ask before editing is on, waiting for you to accept, adjust or reject it; the agent waits for your answer.
-_Avoid_: proposal (a lesson or preference waiting for review), suggestion
+_Avoid_: proposal, suggestion
 
 **Location line**:
 The one line added to a message you send, saying where you are in the editor: the file and line, the selection and the error count.
@@ -245,9 +239,9 @@ _Avoid_: transcript (what pi keeps in the session file), chat
 One call of a tool as the page shows it: what the agent did, to what and what came of it, in a line or two.
 _Avoid_: tool row, tool block
 
-**Note**:
+**Thought note**:
 A paragraph of a thought, with the title the model gave it, whose time the page shows once the thought is opened.
-_Avoid_: thinking block, summary
+_Avoid_: note (on its own), thinking block, summary
 
 **Message box**:
 The frame you write into, with what the agent does, the task, the keys and the model at its edges.

@@ -1,38 +1,44 @@
-// The session's memory in the system prompt (the spec's "Memory" and "Tasks and sessions"): a new session's briefing,
-// the index of the project's lessons, then its task's state, or that it has none yet, set as the session starts and
-// fixed for it, so the prompt cache stays valid. The briefing is built from the session index, which a scan on a worker thread brings up to date first, and
-// shows folded atop the transcript as an entry pi never sends to the model; a session resumed later is given the
-// briefing it started with again. A continued session starts from its handoff instead.
+// The session's memory in the system prompt (the spec's "Memory"): what kalfa's Modules say as the session starts, the
+// open tasks, the rules and what was learned (src/agent/kalfa.ts), then Castro's briefing on the project's latest
+// sessions. Both are fixed for the session, so the prompt cache stays valid. The briefing is built from the session
+// index, which a scan on a worker thread brings up to date first, and shows folded atop the transcript as an entry pi
+// never sends to the model; a session resumed later is given the briefing it started with again. A continued session
+// starts from its handoff instead. A new session in a worktree that was just made hears that too.
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { MAX_SESSIONS, MAX_TASKS, renderBriefing } from "../history/briefing.ts";
+import { MAX_SESSIONS, renderBriefing } from "../history/briefing.ts";
 import { BRIEFING_ENTRY, HANDOFF_MESSAGE } from "../history/entries.ts";
 import { scanInBackground } from "../history/scan-in-background.ts";
 import { type IndexedSession, SessionIndex } from "../history/session-index.ts";
 import { log } from "../log.ts";
 import { castroAgentDir } from "../setup/agent-dir.ts";
-import { openIdeaCount } from "../tasks/ideas.ts";
-import { listTasks } from "../tasks/tasks.ts";
 import { projectLabel } from "../workspace.ts";
-import { lessonSession } from "./lesson-session.ts";
+import { kalfaSession } from "./kalfa.ts";
 import { Noted } from "./look/noted.ts";
-import { MEMORY_SECTION, taskSession } from "./task-session.ts";
+import { taskSession } from "./task-session.ts";
+
+/** The system prompt's section Castro keeps the session's memory in. */
+const MEMORY_SECTION = "memory";
 
 /** How long a session's first run waits for its briefing, past which it starts without one. */
 const BRIEFING_WAIT_MS = 5_000;
 
-/** The briefing entry's data: its text, and how much it tells of, for its folded line. */
+/** How long after it was made a worktree counts as new. */
+const NEW_WORKTREE_MS = 10 * 60_000;
+
+/** The briefing entry's data: its text, and how many sessions it tells of, for its folded line. */
 export interface BriefingData {
 	text: string;
-	tasks: number;
 	sessions: number;
-	ideas: number;
 }
 
 /** The session's briefing: decided once, as it is ready or as the first run starts, whichever comes first. */
 const briefing: { decided?: string; building?: Promise<BriefingData | undefined> } = {};
+/** What a new session has to know of its checkout, if anything. */
+let checkout = "";
 
 const recentListeners = new Set<(sessions: readonly IndexedSession[]) => void>();
 
@@ -57,6 +63,13 @@ function isNew(entries: readonly SessionEntry[]): boolean {
 	);
 }
 
+/** Whether a checkout is a worktree somebody just made, which has nothing installed yet. */
+function isNewWorktree(root: string): boolean {
+	// A worktree's .git is a file, and the main checkout's a folder.
+	const git = statSync(join(root, ".git"), { throwIfNoEntry: false });
+	return git?.isFile() === true && Date.now() - git.birthtimeMs < NEW_WORKTREE_MS;
+}
+
 async function buildBriefing(ctx: ExtensionContext, project: string): Promise<BriefingData | undefined> {
 	const home = homedir();
 	try {
@@ -69,19 +82,8 @@ async function buildBriefing(ctx: ExtensionContext, project: string): Promise<Br
 			index.close();
 		}
 		for (const listener of recentListeners) listener(sessions);
-		const tasks = listTasks(project);
-		const open = tasks.filter((task) => task.status === "open");
-		const ideas = openIdeaCount(project);
-		const text = renderBriefing({
-			project: projectLabel(project),
-			tasks: open,
-			branch: taskSession.branch,
-			sessions,
-			taskNames: new Map(tasks.map((task) => [task.id, task.name])),
-			ideas,
-			now: Date.now(),
-		});
-		return { text, tasks: Math.min(open.length, MAX_TASKS), sessions: sessions.length, ideas };
+		const text = renderBriefing({ project: projectLabel(project), sessions, now: Date.now() });
+		return { text, sessions: sessions.length };
 	} catch (error) {
 		log("history", `the briefing could not be built: ${(error as Error).message}`);
 		return undefined;
@@ -110,35 +112,30 @@ async function settledBriefing(pi: ExtensionAPI): Promise<string> {
 	return decide(pi, data);
 }
 
-function plural(count: number, one: string): string {
-	return `${count} ${one}${count === 1 ? "" : "s"}`;
-}
-
 export function sessionMemory(pi: ExtensionAPI): void {
 	pi.registerEntryRenderer<BriefingData>(BRIEFING_ENTRY, (entry, options) => {
 		const data = entry.data;
 		if (!data?.text) return undefined;
-		const told = [
-			data.tasks > 0 ? plural(data.tasks, "open task") : "",
-			data.sessions > 0 ? plural(data.sessions, "recent session") : "",
-			data.ideas > 0 ? plural(data.ideas, "open idea") : "",
-		].filter(Boolean);
 		return new Noted({
 			name: "Briefing",
-			says: told.join(" · "),
+			says: `${data.sessions} recent ${data.sessions === 1 ? "session" : "sessions"}`,
 			text: data.text,
 			isOpen: options.expanded,
 			isOnLanding: true,
 		});
 	});
 
-	// After the session's task is chosen (src/agent/tasks.ts), as the briefing names the task's branch first.
+	// After the session's place is known (src/agent/tasks.ts), which says whose sessions the briefing tells of.
 	pi.on("session_start", (_event, ctx) => {
 		briefing.decided = undefined;
 		briefing.building = undefined;
+		checkout = "";
 		const entries = ctx.sessionManager.getEntries();
 		const kept = recorded(entries);
 		const project = taskSession.project;
+		if (isNew(entries) && isNewWorktree(taskSession.workspace?.root ?? ctx.cwd))
+			checkout =
+				"This checkout is a worktree that was just made, so install what the project needs before you build or test.";
 		if (kept || !isNew(entries) || !project) {
 			briefing.decided = kept?.text ?? "";
 			return;
@@ -151,7 +148,8 @@ export function sessionMemory(pi: ExtensionAPI): void {
 	});
 
 	pi.on("before_agent_start", async (event) => {
-		const briefing = await settledBriefing(pi);
-		event.systemPromptOptions.sections[MEMORY_SECTION] = taskSession.memory(briefing, lessonSession.index.text);
+		const [latest] = await Promise.all([settledBriefing(pi), kalfaSession.started()]);
+		const memory = [kalfaSession.context, latest, checkout].filter(Boolean).join("\n\n");
+		if (memory) event.systemPromptOptions.sections[MEMORY_SECTION] = memory;
 	});
 }

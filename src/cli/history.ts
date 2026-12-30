@@ -6,7 +6,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { styleText } from "node:util";
 import { ago, shortSessionId } from "../history/briefing.ts";
-import { taskNames } from "../history/reading.ts";
 import { scanSessions } from "../history/scan.ts";
 import { type HistoryResults, searchHistory } from "../history/search.ts";
 import { sessionLine } from "../history/session-facts.ts";
@@ -94,10 +93,9 @@ function resumeCommand(file: string): string {
 
 export function resultLines(results: HistoryResults, all: boolean, now: number): string[] {
 	if (results.hits.length === 0) return ["No session matches."];
-	const taskName = taskNames();
 	const lines: string[] = [];
 	for (const { session, matches } of results.hits) {
-		const tasks = session.digest.tasks.flatMap((id) => taskName(session.project, id) ?? []);
+		const { tasks } = session.digest;
 		const head = [
 			ago(session.latest, now),
 			...(all ? [projectLabel(session.project)] : []),

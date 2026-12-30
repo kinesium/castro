@@ -1,7 +1,7 @@
 // /task in the agent (the spec's "Tasks and sessions"): the project's open tasks, the session's own first, then by when
 // they were last worked on, stale ones marked, each with its goal, progress, branches and the open sessions on it.
-// Enter makes one the session's task, n creates one, r renames, f finishes, e opens its task state in the editor, d
-// deletes one after one confirmation, and a shows the finished ones, from which o reopens one.
+// Enter makes one the session's task, n starts one, f finishes, e opens its file in the editor, d deletes one after one
+// confirmation, and a shows the finished ones, from which o opens one again.
 import {
 	type Component,
 	decodePrintableKey,
@@ -15,7 +15,7 @@ import { Motion } from "../tui/motion.ts";
 import { Asker, listRow, Notes, named, scrolled } from "../tui/overlay-parts.ts";
 import { ago } from "../tui/times.ts";
 import type { Paint } from "../tui/tones.ts";
-import { asTaskName, goal, isStale, progress, type Task } from "./tasks.ts";
+import { isStale, progress, type Task } from "./tasks.ts";
 
 export interface TaskListSource {
 	/** The project's tasks, open and finished. */
@@ -36,8 +36,7 @@ export interface ActionDone {
 
 export interface TaskActions {
 	use(task: Task): Promise<ActionDone>;
-	create(name: string, goal: string): Promise<ActionDone>;
-	rename(task: Task, name: string): Promise<ActionDone>;
+	create(goal: string): Promise<ActionDone>;
 	finish(task: Task): Promise<ActionDone>;
 	edit(task: Task): Promise<ActionDone>;
 	delete(task: Task): Promise<ActionDone>;
@@ -155,29 +154,20 @@ export class TaskView implements Component {
 			if (typed === "o") this.#act(() => actions.reopen(task));
 			else if (typed === "e") this.#act(() => actions.edit(task));
 			else if (typed === "d")
-				this.#asker.yes(`Delete the finished task ${task.name}?`, () => this.#act(() => actions.delete(task)));
+				this.#asker.yes(`Delete the finished task ${task.id}?`, () => this.#act(() => actions.delete(task)));
 		} else if (task) {
 			if (matchesKey(data, "enter")) this.#act(() => actions.use(task));
-			else if (typed === "r")
-				this.#asker.text("new name", task.name, (name) => {
-					if (name) this.#act(() => actions.rename(task, asTaskName(name)));
-				});
 			else if (typed === "f") this.#act(() => actions.finish(task));
 			else if (typed === "e") this.#act(() => actions.edit(task));
 			else if (typed === "d")
-				this.#asker.yes(`Delete the task ${task.name}?`, () => this.#act(() => actions.delete(task)));
+				this.#asker.yes(`Delete the task ${task.id}?`, () => this.#act(() => actions.delete(task)));
 		}
 		this.#options.requestRender();
 	}
 
 	#askNew(): void {
-		this.#asker.text("new task's name", "", (typed) => {
-			const name = asTaskName(typed);
-			if (!name) return;
-			this.#asker.text(`${name}'s goal, in one line`, "", (goalText) =>
-				this.#act(() => this.#options.actions.create(name, goalText)),
-			);
-			this.#options.requestRender();
+		this.#asker.text("new task's goal, in one line", "", (goal) => {
+			if (goal) this.#act(() => this.#options.actions.create(goal));
 		});
 	}
 
@@ -196,7 +186,6 @@ export class TaskView implements Component {
 			: [
 					["↵", "work on it"],
 					["n", "new"],
-					["r", "rename"],
 					["f", "finish"],
 					["e", "edit"],
 					["d", "delete"],
@@ -227,7 +216,7 @@ export class TaskView implements Component {
 				? [paint.fg(soft, "No finished tasks.")]
 				: [
 						paint.fg(soft, "No open tasks."),
-						paint.fg(faint, "n creates one, and the agent creates one as work with a goal starts."),
+						paint.fg(faint, "n starts one, and the agent starts one as work with a goal begins."),
 					];
 		const now = this.#now();
 		const lines = this.#tasks.flatMap((task) => this.#rows(paint, task, width, now));
@@ -238,12 +227,12 @@ export class TaskView implements Component {
 		return shown.rows;
 	}
 
-	/** A task's two lines: its name, its plan and marks, then its goal or outcome, with its branches and sessions. */
+	/** A task's two lines: its id, its steps and marks, then its goal, with its branches and sessions. */
 	#rows(paint: Paint, task: Task, width: number, now: number): { id?: string; text: string; go: () => void }[] {
 		const { muted, faint, accent, asks, done: fresh, works } = paint.tones;
 		const isHere = task.id === this.#selected;
 		const { done, total } = progress(task);
-		const says: Line = [...named(paint, task.name, isHere)];
+		const says: Line = [...named(paint, task.id, isHere)];
 		if (total > 0) says.push(run(`  ${done}/${total}`, done === total ? fresh : muted));
 		if (task.id === this.#options.source.current()) says.push(run("  this session's", accent));
 		if (isStale(task, now)) says.push(run("  stale", asks));
@@ -251,7 +240,6 @@ export class TaskView implements Component {
 			? `finished ${ago(task.finished ?? task.worked, now)} ago`
 			: `${ago(task.worked, now)} ago`;
 		const others = this.#options.source.sessionsOn(task);
-		const about = this.#finished ? (task.state.sections.outcome ?? goal(task)) : goal(task) || "no goal yet";
 		const facts = [
 			others > 0 ? paint.fg(works, `${others} open ${others === 1 ? "session" : "sessions"}`) : "",
 			task.branches.length > 0 ? paint.fg(faint, task.branches.join(", ")) : "",
@@ -259,7 +247,7 @@ export class TaskView implements Component {
 		const go = () => {
 			this.#selected = task.id;
 		};
-		const second: Line = [mark("  "), run(about, isHere ? muted : faint)];
+		const second: Line = [mark("  "), run(task.goal, isHere ? muted : faint)];
 		return [
 			{ id: task.id, text: listRow(paint, width, isHere, says, paint.fg(faint, when)), go },
 			{ text: listRow(paint, width, false, second, facts.join("  ")), go },

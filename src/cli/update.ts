@@ -1,15 +1,15 @@
 import { resolve } from "node:path";
 import { styleText } from "node:util";
-// Static rather than imported where used: esbuild gives a CommonJS package imported dynamically no named exports, and
-// this module itself loads only for castro update and castro rollback.
-import { getTrustedRoot } from "@sigstore/tuf";
+import { usesKalfa } from "../kalfa/choice.ts";
+import { setUpForCastro } from "../kalfa/choosing.ts";
+import { installedVersion, installKalfa } from "../kalfa/install.ts";
 import { log as logToFile } from "../log.ts";
-import { verifyProvenance } from "../setup/attestation.ts";
 import { readCastroPackage, thisPackageDir } from "../setup/castro-package.ts";
 import { installLayout, readCurrent, runtimeDir } from "../setup/install-layout.ts";
 import { installVersion, rollback } from "../setup/installer.ts";
+import { provenanceCheck } from "../setup/provenance-check.ts";
 import { downloadRelease, latestRelease } from "../setup/releases.ts";
-import { NODE, reason } from "../setup/runtimes.ts";
+import { NODE } from "../setup/runtimes.ts";
 import { installItself, isThisPackage, readInstallable } from "../setup/self-install.ts";
 import { compareVersions } from "../setup/versions.ts";
 import { includesCastro, parseUpdateArgs, piUpdateArgs } from "./update-args.ts";
@@ -22,7 +22,7 @@ export const UPDATE_HELP = () => `${bold("Usage:")}
 
 Update Castro, installed packages, or model catalogs.
 Castro updates to its newest release, checked against the build provenance CI published with it, and brings its own
-pi and Node, so updating Castro updates them too.
+pi and Node, so updating Castro updates them too. kalfa, where Castro installed it, comes to its newest release too.
 
 ${bold("Options:")}
   --self                  Update Castro only (default when no target is given)
@@ -76,6 +76,7 @@ export async function runUpdate(args: readonly string[]): Promise<string[] | und
 	if (includesCastro(update.target)) {
 		try {
 			await updateCastro(update.from, update.force);
+			if (update.from === undefined) await updateKalfa();
 			if (update.defaulted) console.log("Packages were skipped; castro update --extensions updates them.");
 		} catch (error) {
 			console.error(`castro update: ${(error as Error).message}`);
@@ -130,21 +131,21 @@ async function updateFromRelease(force: boolean, log: (line: string) => void): P
 		log(message);
 		return;
 	}
-	const trustedRoot = await getTrustedRoot({ cachePath: layout.sigstoreDir }).catch((error: unknown) => {
-		throw new Error(`Could not fetch Sigstore's trust root, which releases are checked against: ${reason(error)}`);
-	});
-	const downloaded = await downloadRelease(
-		running.releases,
-		latest,
-		(bundle, expected) => verifyProvenance(bundle, expected, trustedRoot),
-		{ log },
-	);
+	const downloaded = await downloadRelease(running.releases, latest, await provenanceCheck(), { log });
 	try {
 		logToFile("update", `verified the build provenance of release ${latest.tag} of ${running.releases.repository}`);
 		await installItself(downloaded.pkg, { force, nodeDir: runtimeDir(layout, NODE), log });
 	} finally {
 		downloaded.dispose();
 	}
+}
+
+/** Brings kalfa to its newest release too, where you use it and its own installer put it here. */
+async function updateKalfa(): Promise<void> {
+	if (!usesKalfa() || !installedVersion()) return;
+	const { version, isNew } = await installKalfa();
+	if (isNew) await setUpForCastro();
+	console.log(isNew ? `Installed kalfa ${version}.` : `kalfa ${version} is the newest release.`);
 }
 
 export async function runRollback(args: readonly string[]): Promise<void> {

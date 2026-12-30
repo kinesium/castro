@@ -18,7 +18,7 @@ function hit(id: string, line: string, hours: number, entries: string[]): Sessio
 		id,
 		project: "/p/shop",
 		active: NOW - hours * 3_600_000,
-		digest: { ...emptyDigest(), line, tasks: id === "a" ? ["t1"] : [] },
+		digest: { ...emptyDigest(), line, tasks: id === "a" ? ["deploy"] : [] },
 		count: entries.length,
 		latest: NOW - hours * 3_600_000,
 	};
@@ -58,7 +58,6 @@ function view(words = "") {
 				return { query, hits, sessions: hits.length };
 			},
 			messages: async (file) => (file === "/s/a.jsonl" ? messages : []),
-			taskName: (_project, id) => (id === "t1" ? "deploy" : undefined),
 			projectName: () => "shop",
 		},
 		resume: async (session) => {

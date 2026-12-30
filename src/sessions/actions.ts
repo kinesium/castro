@@ -1,7 +1,8 @@
 // What the orchestrator does with a session: goes to its pane in Casterm, or says how to resume it in any other terminal;
-// stops its run; sends it a message. And with a task: starts an agent on it, or on a new one.
+// stops its run; sends it a message. And with a task, where kalfa keeps them: starts an agent on it, or on a new one.
 import { existsSync } from "node:fs";
 import { CastermApi, castermPlace } from "../casterm/api.ts";
+import { usesKalfa } from "../kalfa/choice.ts";
 import { log } from "../log.ts";
 import { sendSessionCommand } from "./commands.ts";
 import type { OpenSessionRecord } from "./open-sessions.ts";
@@ -56,14 +57,16 @@ export function sessionActions(
 		go,
 		stop: (record) => sendSessionCommand(record.socket, { command: "stop" }),
 		message: (record, text) => sendSessionCommand(record.socket, { command: "message", text }),
-		placeFor: (target) => (target.kind === "task" ? placeOf(target.task, target.project.main) : (target.main ?? "")),
-		start: async (target, typed) => {
-			const result = await startOnTask(
-				typedPath(typed),
-				target.kind === "task" ? { task: target.task, main: target.project.main } : target,
-				casterm && new CastermApi(casterm.socket),
-			);
-			return result.there ? { close: true } : started(result);
-		},
+		...(usesKalfa() && {
+			placeFor: (target) => (target.kind === "task" ? placeOf(target.task, target.project.main) : (target.main ?? "")),
+			start: async (target, typed) => {
+				const result = await startOnTask(
+					typedPath(typed),
+					target.kind === "task" ? { task: target.task, main: target.project.main } : target,
+					casterm && new CastermApi(casterm.socket),
+				);
+				return result.there ? { close: true } : started(result);
+			},
+		}),
 	};
 }

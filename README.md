@@ -1,6 +1,7 @@
 # Castro
 
-A coding agent for the terminal, built on [pi](https://github.com/earendil-works/pi), with the workflow around it that long work needs: tasks that carry across sessions, handoffs before the context bloats, lessons, history, checkpoints and review, several accounts, and one overview of every open session.
+A coding agent for the terminal, built on [pi](https://github.com/earendil-works/pi), with what long work needs around it: handoffs before the context bloats, history, checkpoints and review, several accounts, and one overview of every open session.
+With [kalfa](https://github.com/kinesium/kalfa), which it offers as you first start it, its agents also have tasks that carry across sessions, notes, rules and memory, which hold in any other harness too.
 
 It runs in any terminal, and is at home in [Casterm](https://github.com/kinesium/casterm), the terminal app made for it, whose editor, language servers and panes it uses.
 
@@ -18,6 +19,8 @@ The script downloads the newest release and the Node it runs on, checks both aga
 Running it again repairs an install, or updates one that `castro update` cannot, as 0.10.0 and older, which look for Castro at its earlier address.
 Castro brings its own pi, Node, ripgrep and fd, and never uses the ones on your `PATH`.
 
+The first start asks how agents should work: with the parts of kalfa it recommends, those you choose, or none; `/kalfa` changes it any time.
+
 `castro update` installs the newest release once its build provenance verifies, and `castro rollback` returns to the version before.
 An agent already open says when another version becomes current; `/restart` starts it again on that version, continuing its session, and `/restart-and-clear` in a new session.
 
@@ -25,15 +28,16 @@ An agent already open says when another version becomes current; `/restart` star
 
 **Work that carries on**
 
-- The agent keeps a task for each piece of work, with its goal, plan and decisions, across sessions: `castro --task <name>` starts on one, and `/task` shows the project's.
 - A session hands off to a continued session in the same pane as a run ends past 300k tokens, and before an idle session's prompt cache expires, carrying over its task, its handoff and your last exchange; `/handoff` hands off at once.
-- A new session starts with a briefing: the project's open tasks and its latest sessions that did something.
-- `castro idea <text>`, or `/idea <text>` in the agent, notes an idea for later, and `/idea` shows them, to take one up.
+- A new session starts with a briefing: what the project's latest sessions did.
+- The agent searches what earlier sessions said and ran when something seems known but is not in its context; `/history` searches as you type and resumes a session, and `castro history <words>` prints the matches in any shell.
 
-**Memory**
+**With kalfa**
 
-- The agent now and then proposes a lesson, a short tip that keeps it from repeating a mistake, or a change to the `CLAUDE.md` or `AGENTS.md` above the repository, without stopping its work; `/lessons` accepts, edits or rejects each.
-- It searches what earlier sessions said and ran when something seems known but is not in its context; `/history` searches as you type and resumes a session, and `castro history <words>` prints the matches in any shell.
+- The agent keeps a task for each piece of work, with its goal, steps and decisions, across sessions: `castro --task <name>` starts on one, and `/task` shows the project's.
+- `castro note <text>`, or `/note <text>` in the agent, keeps a thought for later, and `/note` shows them, to take one up.
+- Rules hold in every session, and what agents find out and decide is found again when it fits the work; `/learned` shows what they wrote lately, to take back what you do not want.
+- No agent pushes to a protected branch, and git commands that throw work away ask you first.
 
 **Your say over its edits**
 

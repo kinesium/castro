@@ -11,7 +11,8 @@ import { discoverImports, forScope, importPaths } from "../setup/import/discover
 import { GROUP_TITLES, type ImportItem, type ImportPaths, type ImportPlan } from "../setup/import/model.ts";
 import { type Offer, recordOffers } from "../setup/import/offers.ts";
 import { piPackageInstaller } from "../setup/import/packages.ts";
-import { ask, chooseImports } from "../setup/import/terminal-ui.ts";
+import { chooseImports } from "../setup/import/terminal-ui.ts";
+import { ask } from "../tui/before-session.ts";
 
 const bold = (text: string) => styleText("bold", text, { stream: process.stdout });
 

@@ -1,5 +1,5 @@
 // Finishing a task (the spec's "Tasks and sessions"): what its dialog offers to delete, the task's local branches and
-// the worktrees made for it, each ticked only when nothing would be lost, and deleting what you ticked. A branch is
+// the worktrees on them, each ticked only when nothing would be lost, and deleting what you ticked. A branch is
 // safe to delete when its work reached the default branch, as git's history or its pull request shows, with no
 // commits since; a worktree when it has no uncommitted or untracked changes and no other open session works in it. A
 // checkout on a branch to delete moves to the default branch first, brought up to date, only when it has no changes.
@@ -44,9 +44,7 @@ export async function finishingPlan(task: Task, main: string, place: FinishingPl
 	const checkouts = checkoutsOf(main);
 	const choices: DeleteChoice[] = [];
 	const worktrees = checkouts.filter(
-		(checkout) =>
-			!checkout.main &&
-			((checkout.branch && task.branches.includes(checkout.branch)) || task.fresh.includes(checkout.path)),
+		(checkout) => !checkout.main && checkout.branch !== undefined && task.branches.includes(checkout.branch),
 	);
 	for (const worktree of worktrees) {
 		const others = place.sessions.filter((record) => record.workspace === worktree.path && record.pid !== place.pid);

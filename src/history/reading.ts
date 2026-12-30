@@ -3,9 +3,8 @@
 // or its last exchange when it did not hand off, or the messages around one of its entries. A reading is capped at about
 // 1,500 tokens, with where to read on.
 import { readFileSync } from "node:fs";
+import { parseFrontMatter } from "../handoffs/front-matter.ts";
 import { handoffFile } from "../handoffs/handoff-file.ts";
-import { parseFrontMatter } from "../tasks/front-matter.ts";
-import { listTasks } from "../tasks/tasks.ts";
 import { homePath } from "../tui/home-path.ts";
 import { ago, shortSessionId } from "./briefing.ts";
 import { type HistoryMessage, messageLine, messagesAround, readMessages } from "./messages.ts";
@@ -22,28 +21,12 @@ export const MAX_MATCHES = 10;
 
 export interface ReadingContext {
 	now: number;
-	/** A task's name, by its project and id. */
-	taskName: (project: string, id: string) => string | undefined;
 	/** The project's name, shown when a search covers every project. */
 	projectName?: (project: string) => string;
 }
 
-/** Tasks' names by their project and id, each project's read once. */
-export function taskNames(): ReadingContext["taskName"] {
-	const names = new Map<string, Map<string, string>>();
-	return (project, id) => {
-		let tasks = names.get(project);
-		if (!tasks) {
-			tasks = new Map(listTasks(project).map((task) => [task.id, task.name]));
-			names.set(project, tasks);
-		}
-		return tasks.get(id);
-	};
-}
-
-function tasksOf(session: IndexedSession, context: ReadingContext): string {
-	const names = session.digest.tasks.flatMap((id) => context.taskName(session.project, id) ?? []);
-	return names.length > 0 ? `, ${names.length === 1 ? "task" : "tasks"} ${names.join(", ")}` : "";
+function tasksOf({ digest: { tasks } }: IndexedSession): string {
+	return tasks.length > 0 ? `, ${tasks.length === 1 ? "task" : "tasks"} ${tasks.join(", ")}` : "";
 }
 
 /** A search's matches as the agent reads them: at most MAX_MATCHES, by session, the one carried on from first. */
@@ -58,7 +41,7 @@ export function resultsText(results: HistoryResults, context: ReadingContext): s
 		shown++;
 		const project = context.projectName ? `, project ${context.projectName(session.project)}` : "";
 		lines.push(
-			`- Session ${shortSessionId(session.id)}, ${ago(session.latest, context.now)}${project}${tasksOf(session, context)}: ${sessionLine(session.digest)} (${session.count} ${session.count === 1 ? "match" : "matches"})`,
+			`- Session ${shortSessionId(session.id)}, ${ago(session.latest, context.now)}${project}${tasksOf(session)}: ${sessionLine(session.digest)} (${session.count} ${session.count === 1 ? "match" : "matches"})`,
 		);
 		for (const match of matches.slice(0, left)) {
 			lines.push(
@@ -111,7 +94,7 @@ function heading(session: IndexedSession, context: ReadingContext): string {
 	const { digest } = session;
 	const started = digest.started === undefined ? "" : `, started ${ago(digest.started, context.now)}`;
 	const where = digest.cwd ? ` in ${homePath(digest.cwd)}` : "";
-	return `Session ${session.id}${where}${started}, last active ${ago(session.active, context.now)}${tasksOf(session, context)}.`;
+	return `Session ${session.id}${where}${started}, last active ${ago(session.active, context.now)}${tasksOf(session)}.`;
 }
 
 /** A session's line, what it did, and its handoff, or its last exchange when it did not hand off. */

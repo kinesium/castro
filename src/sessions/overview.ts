@@ -2,7 +2,7 @@
 // you first: a question to answer, then a failed run, then a finished one, then those still working; and below each
 // project's sessions, its open tasks no open session works on, with projects that have only those last.
 import { basename } from "node:path";
-import { goal, type Task, taskLabel } from "../tasks/tasks.ts";
+import { type Task, taskLabel } from "../tasks/tasks.ts";
 import type { OpenSessionRecord, SessionState } from "./open-sessions.ts";
 
 /** A project's open tasks, for the orchestrator. */
@@ -111,10 +111,7 @@ export function listLines(records: readonly OpenSessionRecord[], projects: reado
 function listLine(row: OverviewRow): string {
 	if (row.kind === "workspace") return `${row.label}  ${row.workspace}`;
 	if (row.kind === "project") return row.path ? `${row.label}  ${row.path}` : row.label;
-	if (row.kind === "task")
-		return [`  ${"task".padEnd(8)}`, taskLabel(row.task), goal(row.task) ? `- ${goal(row.task)}` : ""]
-			.filter(Boolean)
-			.join("  ");
+	if (row.kind === "task") return [`  ${"task".padEnd(8)}`, taskLabel(row.task), `- ${row.task.goal}`].join("  ");
 	const { record } = row;
 	return [
 		`  ${record.state.padEnd(8)}`,

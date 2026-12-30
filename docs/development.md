@@ -8,6 +8,9 @@ What working on Castro itself teaches that its code and its errors do not say.
 - Installing Castro writes thousands of files, which CI's Macs are slow at.
   Tests that only look at what an install left share one, through a fixture for the whole file, as `test/package/update.test.ts` does.
 - A castro run from the package's folder rather than installed links no ripgrep or fd, so a pi test whose agent searches links them itself, as `test/pi/links.test.ts` does.
+- The pi tests run the kalfa of a pinned commit, which their setup builds once into `.build/kalfa`: move `COMMIT` in `test/support/kalfa-build.ts` when Castro needs something newer of it.
+  `CASTRO_TEST_KALFA=<a checkout of kalfa>/dist/kalfa.mjs` runs them against a build of your own instead, for a change that both need.
+  Unit tests have a stand-in, `test/support/stand-in-kalfa.ts`, which answers as the test says.
 - `test/package/update-across-versions.test.ts` updates to Castro's newest release and back, from GitHub, so it also shows when that release or GitHub is at fault.
 
 ## The terminal UI

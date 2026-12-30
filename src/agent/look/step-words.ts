@@ -249,60 +249,20 @@ const WORDS: Record<string, Teller> = {
 	history: (args, { output }) =>
 		args.action === "read"
 			? { doing: "Reading the session", did: "Read the session", target: string(args.session), kind: "look" }
-			: {
-					doing: "Searching the history for",
-					did: "Searched the history for",
-					target: string(args.words),
-					figure: count((output.match(/^- Session /gm) ?? []).length, "session"),
-					kind: "look",
-				},
-	task: (args) => {
-		const name = string(args.name);
-		const kept = ["goal", "plan", "decisions", "questions", "files", "line"].filter((each) => args[each] !== undefined);
-		switch (args.action) {
-			case "create":
-				return {
-					doing: "Creating the task",
-					did: "Created the task",
-					target: name,
-					figure: string(args.goal),
-					kind: "look",
-				};
-			case "switch":
-				return { doing: "Going to the task", did: "Went to the task", target: name, kind: "look" };
-			case "finish":
-				return { doing: "Finishing the task", did: "Finished the task", figure: string(args.outcome), kind: "look" };
-			case "list":
-				return { doing: "Listing the tasks", did: "Listed the tasks", kind: "look" };
-			default:
-				return kept.length === 1 && kept[0] === "line"
-					? {
-							doing: "Keeping the session's line",
-							did: "Kept the session's line",
-							figure: string(args.line),
-							kind: "look",
-						}
-					: { doing: "Updating the task", did: "Updated the task", figure: kept.join(", "), kind: "look" };
-		}
-	},
-	idea: (args, { output }) =>
-		args.action === "add"
-			? { doing: "Noting an idea", did: "Noted an idea", figure: string(args.title) ?? string(args.text), kind: "look" }
-			: args.action === "read"
+			: args.action === "line"
 				? {
-						doing: "Reading the idea",
-						did: "Read the idea",
-						target: string(args.id),
-						figure: lines(output)[0],
+						doing: "Keeping the session's line",
+						did: "Kept the session's line",
+						figure: string(args.line),
 						kind: "look",
 					}
-				: { doing: "Listing the ideas", did: "Listed the ideas", kind: "look" },
-	lesson: (args) =>
-		args.action === "propose"
-			? { doing: "Proposing a lesson", did: "Proposed a lesson", figure: string(args.title), kind: "look" }
-			: args.action === "read"
-				? { doing: "Reading the lesson", did: "Read the lesson", target: string(args.id), kind: "look" }
-				: { doing: "Listing the lessons", did: "Listed the lessons", kind: "look" },
+				: {
+						doing: "Searching the history for",
+						did: "Searched the history for",
+						target: string(args.words),
+						figure: count((output.match(/^- Session /gm) ?? []).length, "session"),
+						kind: "look",
+					},
 	background: (args) => {
 		const id = string(args.id);
 		const [doing, did] = {

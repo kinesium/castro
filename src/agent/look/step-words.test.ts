@@ -70,7 +70,7 @@ describe("what a step is called", () => {
 		expect(said("diagnostics", { paths: ["a.ts"] }, "", { details: { files: [{ diagnostics: [] }] } })).toBe(
 			"Checked | a.ts | no errors",
 		);
-		expect(said("task", { action: "update", plan: "- [x] it", line: "Did it" })).toBe("Updated the task | plan, line");
+		expect(said("history", { action: "line", line: "Did it" })).toBe("Kept the session's line | Did it");
 	});
 
 	it("is a status in a word or a few, never with the command, path or words it is about", () => {
@@ -80,7 +80,7 @@ describe("what a step is called", () => {
 		expect(status("read", { path: "src/a.ts" })).toBe("Reading");
 		expect(status("grep", { pattern: "seen" })).toBe("Searching");
 		expect(status("usages", { symbol: "seen" })).toBe("Finding the usages");
-		expect(status("task", { action: "update", plan: "- [x] it" })).toBe("Updating the task");
+		expect(status("history", { action: "line", line: "Did it" })).toBe("Keeping the session's line");
 		expect(status("web_search", { query: "tides" })).toBe("Working");
 	});
 

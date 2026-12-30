@@ -77,7 +77,7 @@ describe("a session's digest", () => {
 			name: "Login form",
 			prompt: "Fix the login form",
 			line: "Fixed the login form's validation",
-			tasks: ["t1"],
+			tasks: ["fix-login"],
 			pending: {},
 		});
 	});

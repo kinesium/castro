@@ -1,8 +1,10 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { chooseKalfa } from "../../src/kalfa/choice.ts";
+import { KALFA_VARIABLE } from "../../src/kalfa/program.ts";
 import { endProcessesUnder } from "./processes.ts";
 import { type TerminalOptions, TerminalSession } from "./terminal.ts";
 import { throwawayFolder } from "./throwaway-folders.ts";
@@ -47,7 +49,8 @@ export class CastroSandbox {
 	readonly env: Record<string, string>;
 	readonly #launcher: string;
 
-	constructor(castroPackage: string) {
+	/** Uses the kalfa.mjs it is given; without one you chose to go without, so no first start asks. */
+	constructor(castroPackage: string, kalfa?: string) {
 		this.#launcher = join(castroPackage, "bin", "castro.js");
 		this.root = throwawayFolder("s");
 		this.home = join(this.root, "home");
@@ -64,7 +67,11 @@ export class CastroSandbox {
 			PI_OFFLINE: "1",
 			PI_TELEMETRY: "0",
 			CASTRO_RELEASES_URL: "http://127.0.0.1:1",
+			...(kalfa ? { [KALFA_VARIABLE]: kalfa } : {}),
 		};
+		chooseKalfa(kalfa ? "on" : "off", this.home);
+		// As Castro does when you choose it.
+		if (kalfa) execFileSync(process.execPath, [kalfa, "setup", "install", "--harness", "castro"], { env: this.env });
 	}
 
 	/** Runs castro without a terminal, as a script would. */

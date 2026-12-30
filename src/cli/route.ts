@@ -3,15 +3,27 @@ export const CURRENT_STEP_COMMAND = "__current";
 
 /** Who handles a command line: Castro itself, without loading pi unless it needs to, or pi's own command line. */
 export type Route =
-	"version" | "update" | "rollback" | "import" | "doctor" | "sessions" | "history" | "idea" | "current-step" | "pi";
+	| "version"
+	| "update"
+	| "rollback"
+	| "import"
+	| "doctor"
+	| "sessions"
+	| "history"
+	| "note"
+	| "kalfa"
+	| "current-step"
+	| "pi";
 
 /** Castro's own commands, each routed by its name. */
-const COMMANDS = ["update", "rollback", "import", "doctor", "sessions", "history", "idea"] as const;
+const COMMANDS = ["update", "rollback", "import", "doctor", "sessions", "history", "note", "kalfa"] as const;
 
 export function routeCommand(args: readonly string[]): Route {
 	const [first] = args;
 	if (args.length === 1 && (first === "--version" || first === "-v")) return "version";
 	if (first === CURRENT_STEP_COMMAND) return "current-step";
+	// What it was called before notes were kalfa's.
+	if (first === "idea") return "note";
 	return COMMANDS.find((command) => command === first) ?? "pi";
 }
 
