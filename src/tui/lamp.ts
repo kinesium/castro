@@ -62,6 +62,13 @@ export function wordFor(width: number, lines: number): Word | undefined {
 	return WORDS.find((word) => word.width <= width && word.art.length <= lines);
 }
 
+/** Whether a cell of the word is in the hole of its O, with the ring on either side of it. */
+export function isInO({ art, ring }: Word, column: number, line: number): boolean {
+	const glyphs = art[line];
+	if (!glyphs || column < ring || glyphs[column] !== " ") return false;
+	return glyphs.slice(ring, column).trim() !== "" && glyphs.slice(column).trim() !== "";
+}
+
 const QUARTERS: Record<string, string> = {
 	"█": "1111",
 	"▀": "1100",
