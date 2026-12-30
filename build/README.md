@@ -105,7 +105,7 @@ CI's jobs install Castro's npm packages, and the audit checks their registry sig
 The upgrade job and the merge queue act as a GitHub App of the repository owner's, installed on this repository alone, whose pull requests run CI as anyone's and whose merges start workflows on `main`.
 To set it up once:
 
-1. Create it at [github.com/settings/apps/new](https://github.com/settings/apps/new): any free name, such as `castro-upgrades-<you>`, the repository as its homepage, its webhook turned off, installable only on your account, and these repository permissions: Actions read and write, Checks read, Commit statuses read, Contents read and write, Pull requests read and write.
+1. Create it under the organization that owns the repository, since a private App installs only on its owner's account, at [github.com/organizations/kinesium/settings/apps/new](https://github.com/organizations/kinesium/settings/apps/new): any free name, such as `castro-upgrades-<owner>`, the repository as its homepage, its webhook turned off, installable only on this account, and these repository permissions: Actions read and write, Checks read, Commit statuses read, Contents read and write, Pull requests read and write.
 2. Install it on this repository only, and generate a private key, which downloads a `.pem` file.
 3. `node build/github-settings.ts --apply` creates the `upgrade` environment, which only workflows on `main` can read.
 4. `gh variable set APP_CLIENT_ID --env upgrade --body <the App's client ID>` and `gh secret set APP_PRIVATE_KEY --env upgrade < <the .pem file>`, then delete the `.pem` file.
