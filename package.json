@@ -1,6 +1,6 @@
 {
 	"name": "castro",
-	"version": "0.11.0",
+	"version": "0.12.0",
 	"private": true,
 	"description": "A coding agent for the terminal, built on pi, with handoffs, history, checkpoints and review around it, and kalfa's tasks and memory",
 	"license": "MIT",
