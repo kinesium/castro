@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { describe, expect } from "vitest";
 import { openSessions } from "../../src/sessions/open-sessions.ts";
-import { type SandboxKalfa, kalfaTest as test } from "./fixtures.ts";
+import { kalfaReads, type SandboxKalfa, kalfaTest as test } from "./fixtures.ts";
 import { git, repository } from "./repository.ts";
 import { type ScriptStep, scriptedModel, systemPrompts } from "./scripted-model.ts";
 
@@ -119,10 +119,7 @@ describe("tasks", () => {
 		}
 	});
 
-	test("a note taken up is done and tied to the task that came of it, until it is opened again", async ({
-		sandbox,
-		kalfa,
-	}) => {
+	test("a note taken up is one with the task that came of it, and ends with that", async ({ sandbox, kalfa }) => {
 		repository(sandbox, "main-work");
 		const added = await sandbox.run(["note", "A dark mode"]);
 		expect(added.status, added.stderr).toBe(0);
@@ -137,7 +134,7 @@ describe("tasks", () => {
 			const deadline = Date.now() + 10_000;
 			for (;;) {
 				const [note] = notes(kalfa);
-				if (note && note.state === expected.state) return expect(note.task).toEqual(expected.task);
+				if (note && note.state === expected.state && note.task?.id === expected.task?.id) return;
 				if (Date.now() > deadline) throw new Error(`${JSON.stringify(note)}\n${agent.screen()}`);
 				await new Promise((resolve) => setTimeout(resolve, 100));
 			}
@@ -150,6 +147,14 @@ describe("tasks", () => {
 			await agent.waitForScreen(/❯ A dark mode +│$/m, 10_000);
 			agent.write("\r");
 			await agent.waitForScreen("Started dark.", 30_000);
+			await noteIs({ state: "inbox", task: { id: "dark" } });
+
+			// It is the task while that is in work, and done once it is.
+			agent.write("/note\r");
+			await agent.waitForScreen("No open notes.", 10_000);
+			agent.write("\x1b");
+			await expect.poll(() => agent.screen(), { timeout: 10_000 }).not.toContain("╭─ Notes");
+			kalfaReads(sandbox, "**Done when:** holds - it is dark\n", "planner", "task", "close", "--task", "dark");
 			await noteIs({ state: "done", task: { id: "dark" } });
 
 			agent.write("/note\r");

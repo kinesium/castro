@@ -1,4 +1,5 @@
-// /note in the agent (the spec's "Notes"): the project's open notes, then the general ones. Enter takes one up, drafting
+// /note in the agent (the spec's "Notes"): the project's notes that no task came of yet, then the general ones, since
+// those in work are tasks. Enter takes one up, drafting
 // its text into the message editor; n adds one and x marks one done. a shows those that are done, from which o opens
 // one again.
 import {

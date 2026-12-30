@@ -1,7 +1,8 @@
 // Notes as kalfa keeps them (CONTEXT.md, "Note"; ADR-0031): work you thought of and that is no task yet, a project's or
 // one for every project. You add one with /note or castro note, take one up for the agent to start on, and an agent
-// adds one when you ask it to.
+// adds one when you ask it to. A note and the task that came of it are one piece of work: kalfa ends the note with it.
 import { type KalfaRun, kalfa, kalfaJson } from "../kalfa/program.ts";
+import type { Task } from "./tasks.ts";
 
 export interface Note {
 	id: string;
@@ -16,6 +17,8 @@ export interface Note {
 	when?: string;
 	/** What came of it. */
 	result?: string;
+	/** The task that came of it, with kalfa's name for the project of that where the note is for every one. */
+	task?: { id: string; key?: string };
 }
 
 /** A note in kalfa's JSON, as much of it as Castro shows. */
@@ -27,6 +30,7 @@ interface KalfaNote {
 	title?: string;
 	body?: string;
 	condition?: string;
+	task?: { id: string; key?: string };
 	made: { at: string };
 	closed?: { result?: string };
 }
@@ -54,7 +58,20 @@ function noteOf(note: KalfaNote): Note {
 		added: Date.parse(note.made.at),
 		...(note.condition && { when: note.condition }),
 		...(note.closed?.result && { result: note.closed.result }),
+		...(note.task && { task: note.task }),
 	};
+}
+
+/**
+ * The notes without those whose task is in work, which are that task. One that is still open after its task has ended,
+ * as while a worker's result waits for your yes, says so.
+ */
+export function withoutBegun(notes: readonly Note[], taskOf: (note: Note) => Task | undefined): Note[] {
+	return notes.flatMap((note) => {
+		const task = note.status === "open" ? taskOf(note) : undefined;
+		if (!task) return [note];
+		return task.status === "open" ? [] : [{ ...note, when: `its task ${task.id} has ended` }];
+	});
 }
 
 /** The notes that a session in a folder sees, its project's and the general ones, whatever came of them. */
@@ -78,14 +95,10 @@ export async function finishNote(note: Note, result: string, run: KalfaRun): Pro
 	await kalfa(["planner", "note", "change", note.id, "--operator", "--state", "done", "--result", result], run);
 }
 
-/**
- * Ends a note that a task came of, and ties it to that, so whoever shows both shows the work once. One for every
- * project is tied to none, since a task is of one project.
- */
-export async function becameTask(note: Note, task: string, run: KalfaRun): Promise<void> {
-	const tie = note.general ? [] : ["--task", task];
-	const done = ["--state", "done", "--result", `Became the task ${task}`];
-	await kalfa(["planner", "note", "change", note.id, "--operator", ...done, ...tie], run);
+/** Ties a note to the task that came of it, where the agent did not start that from the note, so the two are one. */
+export async function becameTask(note: Note, task: Task, run: KalfaRun): Promise<void> {
+	const project = note.general ? ["--task-project", task.key] : [];
+	await kalfa(["planner", "note", "change", note.id, "--operator", "--task", task.id, ...project], run);
 }
 
 /** Opens a note again as work that no task has. */

@@ -63,8 +63,7 @@ beforeEach(() => {
 		GIT_COMMITTER_NAME: "You",
 		GIT_COMMITTER_EMAIL: "you@example.com",
 	};
-	git(root, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-	git(root, "clone", "--quiet", origin, checkout);
+	git(root, "init", "--quiet", "--initial-branch=main", checkout);
 	mkdirSync(join(checkout, ".github", "workflows"), { recursive: true });
 	writeFileSync(
 		join(checkout, "package.json"),
@@ -74,7 +73,10 @@ beforeEach(() => {
 	writeFileSync(join(checkout, ".github", "workflows", "ci.yml"), "name: CI\n");
 	git(checkout, "add", ".");
 	git(checkout, "commit", "--quiet", "-m", "base");
-	git(checkout, "push", "--quiet", "origin", "main");
+	// Cloned rather than pushed to, since an agent's shell may refuse to push to main.
+	git(root, "clone", "--quiet", "--bare", checkout, origin);
+	git(checkout, "remote", "add", "origin", origin);
+	git(checkout, "fetch", "--quiet", "origin");
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));

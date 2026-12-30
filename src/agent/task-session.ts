@@ -162,7 +162,7 @@ class TaskSession {
 		await this.#asking;
 	}
 
-	/** A note whose work you drafted into your message; it stays open until you sent it and a task came of it. */
+	/** A note whose work you drafted into your message; it is work in hand once you sent it and a task came of it. */
 	takeUp(note: Note): void {
 		this.#takenUp.push({ note, at: Date.now(), isSent: false });
 	}
@@ -189,18 +189,19 @@ class TaskSession {
 		this.#publish();
 	}
 
-	/** Keeps in the session which task it works on now, for its history, and ends the notes that a new one came of. */
+	/** Keeps in the session which task it works on now, for its history, and ties the notes to it that a new one came of. */
 	#changedTask(project: string): void {
 		const id = this.#task?.id;
 		this.#pi?.appendEntry<TaskEntry>(TASK_ENTRY, id === undefined ? { id: null } : { id, project, name: id });
 		if (id === undefined) return;
 		log("tasks", `the session works on the task ${id}`);
-		const started = findTask(project, id)?.created ?? 0;
-		const cameOf = this.#takenUp.filter(({ isSent, at }) => isSent && started >= at);
+		const task = findTask(project, id);
+		if (!task) return;
+		const cameOf = this.#takenUp.filter(({ isSent, at }) => isSent && task.created >= at);
 		this.#takenUp = this.#takenUp.filter((taken) => !cameOf.includes(taken));
 		for (const { note } of cameOf) {
-			becameTask(note, id, this.run(true)).catch((error: Error) =>
-				log("tasks", `the note ${note.id} stays open: ${error.message}`),
+			becameTask(note, task, this.run(true)).catch((error: Error) =>
+				log("tasks", `the note ${note.id} is not tied to it: ${error.message}`),
 			);
 		}
 	}
