@@ -1,4 +1,4 @@
-# What every job that tests Castro starts from on a clean Mac: Castro's pinned Node for the build and the tests, and
+# What every job that tests Castro starts from on a clean machine: Castro's pinned Node for the build and the tests, and
 # Castro's npm packages from its lockfile.
 name: Set up Castro's CI
 description: Node and npm packages, as .node-version and package-lock.json pin them

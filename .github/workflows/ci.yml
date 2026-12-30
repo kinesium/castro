@@ -1,5 +1,5 @@
-# What a pull request must pass (ADR-0029): lint, on Linux, and the tests on clean Macs, a job for each level that runs
-# castro, so they take as long as the longest. main has no run of its own, since a pull request merges only once it
+# What a pull request must pass (ADR-0029): lint, on Linux, the tests on clean Macs, a job for each level that runs
+# castro, so they take as long as the longest, and the tests on Linux in one job (ADR-0032). main has no run of its own, since a pull request merges only once it
 # passed on a branch up to date with main, so what merges is what passed. A run started by hand never counts for a pull
 # request's required checks; it tests a commit pushed to main, which npm run release asks for.
 name: CI
@@ -77,3 +77,18 @@ jobs:
 
       - if: matrix.level == 'package'
         run: npm run test:reproduce
+
+  test-linux:
+    name: test linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+
+      - run: npm run build
+
+      - run: npm run test:all
