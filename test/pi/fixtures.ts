@@ -28,16 +28,19 @@ export const test = base.extend<{ sandbox: CastroSandbox }>({
 /** Runs kalfa in the sandbox's working folder, as you would, and gives what it printed. */
 export type SandboxKalfa = (...args: string[]) => string;
 
+/** The same with something on its standard input. */
+export function kalfaReads(sandbox: CastroSandbox, input: string, ...args: string[]): string {
+	return execFileSync(process.execPath, [inject("kalfa"), ...args], {
+		cwd: sandbox.cwd,
+		env: sandbox.env,
+		encoding: "utf8",
+		input,
+	});
+}
+
 /** A sandbox whose machine has kalfa, which you chose to use, and a hand on it beside the agent's. */
 export const kalfaTest = base.extend<{ sandbox: CastroSandbox; kalfa: SandboxKalfa }>({
 	// biome-ignore lint/correctness/noEmptyPattern: vitest reads a fixture's dependencies from its destructured context
 	sandbox: ({}, use) => useSandbox(use, inject("kalfa")),
-	kalfa: ({ sandbox }, use) =>
-		use((...args) =>
-			execFileSync(process.execPath, [inject("kalfa"), ...args], {
-				cwd: sandbox.cwd,
-				env: sandbox.env,
-				encoding: "utf8",
-			}),
-		),
+	kalfa: ({ sandbox }, use) => use((...args) => kalfaReads(sandbox, "", ...args)),
 });

@@ -86,7 +86,7 @@ _Avoid_: feature (as the unit of work), ticket, job
 
 **Note**:
 Work you thought of and that is no task yet, a project's or one for every project, which kalfa keeps.
-Taking one up starts a task from it.
+Taking one up starts a task from it, and the two are one piece of work, which ends with the task.
 _Avoid_: idea, backlog item
 
 **New session**:

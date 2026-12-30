@@ -219,10 +219,12 @@ What kalfa gives a session loads once, as the session starts, and does not chang
 ### Notes
 
 - A note is work you thought of that is no task yet, a project's or one for every project, and is kalfa's.
+  So it is the same one on Casterm's board, in Claude Code and in any shell, and Castro needs none of them for it.
 - You add one with `/note <text>` in the agent or `castro note <text>` in any shell, and neither goes through the model; `--general` makes it one for every project, and `castro note` without text opens your `$EDITOR` for a longer one.
   The agent adds one when you ask it to, with kalfa's command.
 - `/note` lists the project's open notes, then the general ones, and Enter takes one up: its text goes into the message editor as a draft you can reshape before you send it, which changes that message only.
-  It stays open until you sent it and the session started a task since, which the note then names; x marks one done, n adds one, and a shows the done ones, from which o opens one again.
+  Once you sent it and the session started a task since, the note and the task are one piece of work, as where the agent starts it from the note itself (`kalfa planner task start --note`): `/task` has it while it is in work, and the note is done once that finishes.
+  x marks one done, n adds one, and a shows the done ones, from which o opens one again, as work that no task has.
 - `/idea` and `/lessons`, as they were called before kalfa had them, still do what `/note` and `/learned` do.
 
 ## Context renewal

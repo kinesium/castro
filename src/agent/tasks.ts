@@ -12,9 +12,9 @@ import { applyFinishing, type FinishingPlan, finishingPlan, removeAfterQuit } fr
 import { LEARNED_DAYS, type Learned, loadLearned, undoLearned } from "../tasks/learned.ts";
 import { LearnedView } from "../tasks/learned-view.ts";
 import { NoteView } from "../tasks/note-view.ts";
-import { addNote, finishNote, loadNotes, type Note, reopenNote } from "../tasks/notes.ts";
+import { addNote, finishNote, loadNotes, type Note, reopenNote, withoutBegun } from "../tasks/notes.ts";
 import { type ActionDone, TaskView } from "../tasks/task-view.ts";
-import { listTasks, loadTasks, openTasks, type Task } from "../tasks/tasks.ts";
+import { findTaskByKey, listTasks, loadTasks, openTasks, type Task } from "../tasks/tasks.ts";
 import { watchKalfa } from "../tasks/watch.ts";
 import { projectLabel } from "../workspace.ts";
 import { askAfterRun } from "./handoff.ts";
@@ -200,9 +200,13 @@ function draftOf({ title, text }: Note): string {
 
 async function showNotes(ctx: ExtensionContext, project: string | undefined): Promise<void> {
 	const run = taskSession.run(true);
-	let notes = await loadNotes(run);
+	const load = async (): Promise<Note[]> => {
+		const [found] = await Promise.all([loadNotes(run), loadTasks()]);
+		return withoutBegun(found, ({ task }) => task && findTaskByKey(task.id, task.key, project));
+	};
+	let notes = await load();
 	const reload = async () => {
-		notes = await loadNotes(run);
+		notes = await load();
 	};
 	const done = async (said: string): Promise<ActionDone> => {
 		await reload();

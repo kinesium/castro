@@ -5,6 +5,7 @@ export function aTask(id: string, more: Partial<Task> = {}): Task {
 	return {
 		id,
 		project: "/p",
+		key: "github.com/o/p",
 		label: "p",
 		status: "open",
 		goal: `Do ${id}`,

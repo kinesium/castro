@@ -18,6 +18,8 @@ export interface Task {
 	id: string;
 	/** Castro's folder of the project it belongs to; empty for one whose project is not on this machine. */
 	project: string;
+	/** What kalfa names the project by. */
+	key: string;
 	/** What the project is called, as castro. */
 	label: string;
 	/** The project's folder, where kalfa knows it. */
@@ -105,6 +107,7 @@ function taskOf(task: KalfaTask, project: string): Task {
 	return {
 		id: task.id,
 		project,
+		key: task.project ?? "",
 		label: (task.folder ?? task.project ?? "").split("/").at(-1) ?? "",
 		...(task.folder && { folder: task.folder }),
 		status: task.status === "open" ? "open" : "finished",
@@ -172,6 +175,11 @@ export function openTasks(project?: string): Task[] {
 
 export function findTask(project: string, id: string): Task | undefined {
 	return known.find((task) => task.id === id && task.project === project);
+}
+
+/** The task of the project that kalfa names so, or without a name of the given one. */
+export function findTaskByKey(id: string, key: string | undefined, project = ""): Task | undefined {
+	return known.find((task) => task.id === id && (key === undefined ? task.project === project : task.key === key));
 }
 
 /** The task a session works on, by its id and the folder it runs in; none where kalfa says there is none. Throws where it does not answer. */

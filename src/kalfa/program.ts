@@ -17,7 +17,7 @@ export interface KalfaProgram {
 }
 
 /** Where kalfa's own installer puts the release in use, and Castro too. */
-export function kalfaAppDir(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+export function kalfaAppDir(env: NodeJS.ProcessEnv = process.env, home: string = env.HOME || homedir()): string {
 	return join(env.XDG_DATA_HOME || join(home, ".local", "share"), "kalfa", "app");
 }
 
