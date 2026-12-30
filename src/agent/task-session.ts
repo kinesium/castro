@@ -11,7 +11,7 @@ import { usesKalfa } from "../kalfa/choice.ts";
 import type { KalfaRun } from "../kalfa/program.ts";
 import { log } from "../log.ts";
 import { branchOf, defaultBranch, headFile } from "../tasks/git.ts";
-import { finishNote, type Note } from "../tasks/notes.ts";
+import { becameTask, type Note } from "../tasks/notes.ts";
 import {
 	addBranch,
 	asTaskId,
@@ -177,7 +177,7 @@ class TaskSession {
 		if (id === undefined) return;
 		log("tasks", `the session works on the task ${id}`);
 		for (const note of this.#takenUp.splice(0)) {
-			finishNote(note, `Became the task ${id}`, this.run(true)).catch((error: Error) =>
+			becameTask(note, id, this.run(true)).catch((error: Error) =>
 				log("tasks", `the note ${note.id} stays open: ${error.message}`),
 			);
 		}

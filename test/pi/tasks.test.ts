@@ -23,9 +23,14 @@ const task = (kalfa: SandboxKalfa, id: string): ListedTask | undefined =>
 		(each) => each.id === id,
 	);
 
+interface ListedNote {
+	title: string;
+	state: string;
+	task?: { id: string };
+}
+
 const notes = (kalfa: SandboxKalfa) =>
-	(JSON.parse(kalfa("planner", "note", "list", "--all", "--json")) as { notes: { title: string; state: string }[] })
-		.notes;
+	(JSON.parse(kalfa("planner", "note", "list", "--all", "--json")) as { notes: ListedNote[] }).notes;
 
 describe("tasks", () => {
 	test("are kept by the agent, and a new session on the task's branch has it", async ({ sandbox, kalfa }) => {
@@ -109,6 +114,48 @@ describe("tasks", () => {
 			expect(task(kalfa, "login")?.status).toBe("closed");
 			agent.write("\x04");
 			await agent.waitForExit();
+		} finally {
+			agent.dispose();
+		}
+	});
+
+	test("a note taken up is done and tied to the task that came of it, until it is opened again", async ({
+		sandbox,
+		kalfa,
+	}) => {
+		repository(sandbox, "main-work");
+		const added = await sandbox.run(["note", "A dark mode"]);
+		expect(added.status, added.stderr).toBe(0);
+		const model = scriptedModel(sandbox, [
+			shell('kalfa planner task start "A dark mode" --done-when "it is dark" --task dark'),
+			{ text: "Started dark." },
+		]);
+		const agent = sandbox.startTerminal(model.args, { env: model.env });
+		const noteIs = async (expected: Partial<ListedNote>) => {
+			const deadline = Date.now() + 10_000;
+			for (;;) {
+				const [note] = notes(kalfa);
+				if (note && note.state === expected.state) return expect(note.task).toEqual(expected.task);
+				if (Date.now() > deadline) throw new Error(`${JSON.stringify(note)}\n${agent.screen()}`);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+		};
+		try {
+			await agent.waitForScreen("scripted", 30_000);
+			agent.write("/note\r");
+			await agent.waitForScreen("╭─ Notes", 10_000);
+			agent.write("\r");
+			await agent.waitForScreen(/❯ A dark mode +│$/m, 10_000);
+			agent.write("\r");
+			await agent.waitForScreen("Started dark.", 30_000);
+			await noteIs({ state: "done", task: { id: "dark" } });
+
+			agent.write("/note\r");
+			await agent.waitForScreen("╭─ Notes", 10_000);
+			agent.write("a");
+			await agent.waitForScreen("Notes that are done", 10_000);
+			agent.write("o");
+			await noteIs({ state: "inbox" });
 		} finally {
 			agent.dispose();
 		}

@@ -82,6 +82,17 @@ export async function finishNote(note: Note, result: string, run: KalfaRun): Pro
 	await kalfa(["planner", "note", "change", note.id, "--operator", "--state", "done", "--result", result], run);
 }
 
+/**
+ * Ends a note that a task came of, and ties it to that, so whoever shows both shows the work once. One for every
+ * project is tied to none, since a task is of one project.
+ */
+export async function becameTask(note: Note, task: string, run: KalfaRun): Promise<void> {
+	const tie = note.general ? [] : ["--task", task];
+	const done = ["--state", "done", "--result", `Became the task ${task}`];
+	await kalfa(["planner", "note", "change", note.id, "--operator", ...done, ...tie], run);
+}
+
+/** Opens a note again as work that no task has. */
 export async function reopenNote(note: Note, run: KalfaRun): Promise<void> {
-	await kalfa(["planner", "note", "change", note.id, "--operator", "--state", "inbox"], run);
+	await kalfa(["planner", "note", "change", note.id, "--operator", "--state", "inbox", "--task", ""], run);
 }
