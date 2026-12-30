@@ -2,8 +2,7 @@
 // in all its worktrees, or every project's, and reads part of one: its handoff and line, or the messages around a match.
 // The session this one carries on from comes first, and this session is left out, as its own messages are in its context.
 // The agent keeps the session's own line with it too. Each search first indexes what the session files gained, off the
-// agent's main thread. Its definition sits in the
-// cached system prompt, so it is kept short.
+// agent's main thread. Its definition sits in the cached system prompt, so it is kept short.
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";

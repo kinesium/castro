@@ -1,9 +1,10 @@
 // Handoffs in the agent (ADR-0005; the spec's "Context renewal"): as a run ends past the handoff threshold, on /handoff,
 // and just before an idle session's prompt cache expires, the agent writes its handoff in one turn you see, Castro adds
 // the facts it collected, and a continued session starts in the same pane and process, from the handoff and your last
-// exchange, with its task from kalfa, which is told of the handoff. pi lets only a command start a session, so an automatic handoff sends /handoff as a
-// message, which pi runs. Esc during the handoff's turn cancels it, and a message you send meanwhile goes to the
-// continued session, or back into the message editor if there is none. A background command's end waits for it too.
+// exchange, with its task from kalfa, which is told of the handoff. pi lets only a command start a session, so an
+// automatic handoff sends /handoff as a message, which pi runs. Esc during the handoff's turn cancels it, and a message
+// you send meanwhile goes to the continued session, or back into the message editor if there is none. A background
+// command's end waits for it too.
 // Moving a session with a large context to another account hands off too, and the continued session goes on with the
 // account; a switch whose handoff does not happen moves this session itself. A session stopped by its account's limit,
 // and moved to another account, hands off on the new one, and its continued session carries the work on at once.

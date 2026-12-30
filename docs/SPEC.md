@@ -124,7 +124,8 @@ The folders of a major version no installed version runs any more are removed: y
 ## Choosing how agents work
 
 - The first interactive `castro` run asks how agents should work, after the offer to import: as kalfa recommends, or as it is set up where the Mac has it already, with the parts you choose, or none, and then Castro is a plain agent without tasks, notes, rules or memory of its own.
-  Whatever you answer is remembered, and `/kalfa`, or `castro kalfa` in any shell, asks again any time; a change in the agent begins the session's runtime anew, with the skills, commands and context that hold then.
+  Whatever you answer is remembered, and `/kalfa`, or `castro kalfa` in any shell, asks again any time; a change in the agent begins the session's runtime anew once its run has ended, with the skills, commands and context that hold then.
+  A kalfa that does not answer can be turned off there too.
 - The parts are kalfa's Modules, by the titles and lines kalfa itself gives them, so a new one needs no release of Castro: space turns one on with what it requires, or off with what requires it, and the one you are on says more below, as what it needs before it does anything.
   A Module that does what Castro does itself, as kalfa's meter, is not in the list.
   They are the Mac's, so what is on is on in every harness that uses kalfa, but choosing in Castro writes no other harness's settings.
@@ -221,7 +222,7 @@ What kalfa gives a session loads once, as the session starts, and does not chang
 - You add one with `/note <text>` in the agent or `castro note <text>` in any shell, and neither goes through the model; `--general` makes it one for every project, and `castro note` without text opens your `$EDITOR` for a longer one.
   The agent adds one when you ask it to, with kalfa's command.
 - `/note` lists the project's open notes, then the general ones, and Enter takes one up: its text goes into the message editor as a draft you can reshape before you send it, which changes that message only.
-  It stays open until the session has a task of it, which then says so in the note; x marks one done, n adds one, and a shows the done ones, from which o opens one again.
+  It stays open until you sent it and the session started a task since, which the note then names; x marks one done, n adds one, and a shows the done ones, from which o opens one again.
 - `/idea` and `/lessons`, as they were called before kalfa had them, still do what `/note` and `/learned` do.
 
 ## Context renewal

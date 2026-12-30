@@ -5,8 +5,6 @@ import { type KalfaRun, kalfa, kalfaJson } from "../kalfa/program.ts";
 
 export interface Note {
 	id: string;
-	/** Names the text it was read as, so a change made on it since is not lost. */
-	version: string;
 	title: string;
 	/** Your own words, or what an agent wrote. */
 	text: string;
@@ -23,7 +21,6 @@ export interface Note {
 /** A note in kalfa's JSON, as much of it as Castro shows. */
 interface KalfaNote {
 	id: string;
-	version: string;
 	layer: "project" | "personal" | "agent" | "machine";
 	state: "inbox" | "deferred" | "ready" | "done" | "dropped";
 	words: { text: string }[];
@@ -50,7 +47,6 @@ function noteOf(note: KalfaNote): Note {
 	const text = [words, note.body].filter(Boolean).join("\n\n");
 	return {
 		id: note.id,
-		version: note.version,
 		title: note.title ?? splitNote(text).title,
 		text,
 		status: note.state === "done" || note.state === "dropped" ? "done" : "open",
