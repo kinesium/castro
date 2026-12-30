@@ -17,6 +17,7 @@ import {
 	type TurnRecord,
 } from "../checkpoints/checkpoints.ts";
 import { textOf } from "../history/session-facts.ts";
+import { kalfaChoice, usesKalfa } from "../kalfa/choice.ts";
 import { earlierTasks } from "../kalfa/earlier.ts";
 import { log } from "../log.ts";
 import { processFolder } from "../processes.ts";
@@ -123,7 +124,8 @@ class SessionTurns {
 		this.#pruned.add(workspace.root);
 		try {
 			const now = Date.now();
-			// Known before anything goes, and not in question where kalfa does not answer, which ends this.
+			// Known before anything goes, and not in question where kalfa does not answer or is not found, which ends this.
+			if (kalfaChoice() === "on" && !usesKalfa()) return;
 			await loadTasks();
 			const earlier = earlierTasks(workspace.projectDir);
 			for (const facts of await checkpointedSessions(workspace.root)) {

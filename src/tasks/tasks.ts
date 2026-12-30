@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { usesKalfa } from "../kalfa/choice.ts";
-import { type KalfaRun, kalfa, kalfaJson } from "../kalfa/program.ts";
+import { KalfaError, type KalfaRun, kalfa, kalfaJson } from "../kalfa/program.ts";
 import { projectDirs, readProjectFile, workspaceOf } from "../workspace.ts";
 
 export interface Step {
@@ -174,12 +174,13 @@ export function findTask(project: string, id: string): Task | undefined {
 	return known.find((task) => task.id === id && task.project === project);
 }
 
-/** The task a session works on, by its id and the folder it runs in; none where kalfa knows of none. */
+/** The task a session works on, by its id and the folder it runs in; none where kalfa says there is none. Throws where it does not answer. */
 export async function taskOfSession(run: KalfaRun): Promise<string | undefined> {
 	try {
 		return (await kalfaJson<{ task: KalfaTask }>(["planner", "task", "show"], run)).task.id;
-	} catch {
-		return undefined;
+	} catch (error) {
+		if (error instanceof KalfaError && error.code !== undefined) return undefined;
+		throw error;
 	}
 }
 

@@ -111,6 +111,14 @@ describe("tasks", () => {
 		]);
 	});
 
+	it("are none of a session's only where kalfa says so, and not where it does not answer", async () => {
+		const run = { cwd: root, session: "s1" };
+		const kalfa = standInKalfa(root, { "planner task show": { refuses: "this session has no Task here" } });
+		expect(await taskOfSession(run)).toBeUndefined();
+		kalfa.answer({ "planner task show": "not a document" });
+		await expect(taskOfSession(run)).rejects.toThrow("printed no JSON");
+	});
+
 	it("are named by what you typed, cut at a word's end", () => {
 		expect(asTaskId("  Fix the Login / signup!  ")).toBe("fix-the-login-signup");
 		expect(asTaskId("feat/cart_v2.1")).toBe("feat-cart_v2.1");
