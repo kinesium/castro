@@ -17,4 +17,6 @@ The orchestrator reads the records, watching their folder, and sends the command
 - The orchestrator works in any terminal, and any other Castro process can list the open sessions by reading one folder.
 - A command answers what happened, or that the session is not answering or no longer open, within a few seconds.
 - The socket's folder is yours alone, and a long home folder puts the socket under `/tmp/castro-<uid>`, so only you can reach an agent.
+- A handoff keeps the agent, its record and its socket, and changes the session's id, so the record of a continued session names the one it carries on from in `session.continues`, with the handoff's reason: whoever follows a session by its id tells the same work going on from a new conversation, as after `/new`.
+  It names one step back; the session files, each naming its parent, hold the whole chain.
 - The records are a public interface between versions: an orchestrator of one version reads the records of agents another version runs, so fields are only added, never renamed or removed.

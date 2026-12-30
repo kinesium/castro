@@ -29,6 +29,12 @@ What working on Castro itself teaches that its code and its errors do not say.
 - pi writes a session's file only after its first message, so a session is resumed by its path, which starts one there, rather than by its id, which fails until then.
 - Setting `process.title`, as pi and Castro do, replaces the command line `ps` shows, so Castro tells which versions run from the records agents keep in `~/.castro/install/running`.
 
+## Linux
+
+- With Docker, a Mac tests Linux too: copy the checkout without `node_modules`, `.build` and `dist` into a container of `node:22-bookworm`, put the Node `.node-version` pins first on its `PATH`, and run `npm ci`, `npm run build` and `npx vitest run` there as a user other than root.
+- `ps` on Linux counts a process's start from the boot, so it moves when the clock is set, and calls a process by at most 15 characters of its title.
+- Linux takes less than 128 KB in one argument of a command, so a test's long message stays below that.
+
 ## CI and releases
 
 - CI's Macs are Intel ones, and nothing on it runs on Apple silicon ([ADR-0029](adr/0029-ci-tests-each-change-once-on-the-macs-github-has.md)), so what depends on the processor is yours to try.

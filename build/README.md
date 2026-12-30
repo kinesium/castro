@@ -15,7 +15,7 @@ A release's build is its version alone, such as `0.2.0`: CI makes one when `CAST
 ## Castro's Node, ripgrep and fd
 
 Castro runs on the Node in `.node-version`, which CI and the tests use too.
-`node/<version>.json` pins the SHA-256 of that Node's macOS downloads from nodejs.org, and the build copies it into the package.
+`node/<version>.json` pins the SHA-256 of that Node's downloads from nodejs.org for each platform, and the build copies it into the package.
 `npm run pin-node` writes it after checking the signature of Node's `SHASUMS256.txt` against Node's release keys with `gpg`; run it whenever `.node-version` changes.
 
 `ripgrep/<version>.json` and `fd/<version>.json` pin the ripgrep and the fd that pi searches with in the same way.

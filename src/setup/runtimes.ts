@@ -12,12 +12,12 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { EnvHttpProxyAgent, fetch } from "undici";
 
-/** The Macs Castro runs on, named as Node names its builds. */
-export type Platform = "darwin-arm64" | "darwin-x64";
+/** The Macs and the Linux machines Castro runs on, named as Node names its builds. */
+export type Platform = "darwin-arm64" | "darwin-x64" | "linux-arm64" | "linux-x64";
 
-export const PLATFORMS: readonly Platform[] = ["darwin-arm64", "darwin-x64"];
+export const PLATFORMS: readonly Platform[] = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
 
-/** One exact version of a runtime, with the SHA-256 of each of its macOS downloads. */
+/** One exact version of a runtime, with the SHA-256 of each platform's download. */
 export interface RuntimePin {
 	version: string;
 	downloads: Record<Platform, { file: string; sha256: string }>;
@@ -46,13 +46,18 @@ export const NODE: Runtime = {
 	defaultMirror: "https://nodejs.org/dist",
 	mirrorVariable: "CASTRO_NODE_MIRROR",
 	tag: (version) => `v${version}`,
-	file: (version, platform) => `node-v${version}-${platform}.tar.xz`,
+	file: (version, platform) => `node-v${version}-${platform}.tar.${platform.startsWith("linux-") ? "gz" : "xz"}`,
 	program: join("bin", "node"),
 	versionLine: (version) => `v${version}`,
 };
 
-/** How ripgrep and fd name a Mac in their releases' files. */
-const rustTarget = (platform: Platform) => `${platform === "darwin-arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
+/** How ripgrep and fd name a platform in their releases' files; Linux's are static, so they run on any distribution. */
+const RUST_TARGETS: Readonly<Record<Platform, string>> = {
+	"darwin-arm64": "aarch64-apple-darwin",
+	"darwin-x64": "x86_64-apple-darwin",
+	"linux-arm64": "aarch64-unknown-linux-musl",
+	"linux-x64": "x86_64-unknown-linux-musl",
+};
 
 export const RIPGREP: Runtime = {
 	name: "ripgrep",
@@ -60,7 +65,7 @@ export const RIPGREP: Runtime = {
 	defaultMirror: "https://github.com/BurntSushi/ripgrep/releases/download",
 	mirrorVariable: "CASTRO_RIPGREP_MIRROR",
 	tag: (version) => version,
-	file: (version, platform) => `ripgrep-${version}-${rustTarget(platform)}.tar.gz`,
+	file: (version, platform) => `ripgrep-${version}-${RUST_TARGETS[platform]}.tar.gz`,
 	program: "rg",
 	versionLine: (version) => `ripgrep ${version}`,
 };
@@ -71,7 +76,7 @@ export const FD: Runtime = {
 	defaultMirror: "https://github.com/sharkdp/fd/releases/download",
 	mirrorVariable: "CASTRO_FD_MIRROR",
 	tag: (version) => `v${version}`,
-	file: (version, platform) => `fd-v${version}-${rustTarget(platform)}.tar.gz`,
+	file: (version, platform) => `fd-v${version}-${RUST_TARGETS[platform]}.tar.gz`,
 	program: "fd",
 	versionLine: (version) => `fd ${version}`,
 };
@@ -94,10 +99,14 @@ export function isRuntimePin(runtime: Runtime, value: unknown): value is Runtime
 	});
 }
 
-/** The build for this Mac; on Apple silicon the native one, even when the caller runs under Rosetta. */
+/** The build for this machine; on Apple silicon the native one, even when the caller runs under Rosetta. */
 export function currentPlatform(): Platform {
-	if (platform() !== "darwin") throw new Error("Castro runs on macOS only");
-	if (arch() === "arm64") return "darwin-arm64";
+	const system = platform();
+	const processor = arch();
+	if (system !== "darwin" && system !== "linux") throw new Error("Castro runs on macOS and Linux only");
+	if (processor !== "arm64" && processor !== "x64") throw new Error("Castro runs on arm64 and x64 processors only");
+	if (system === "linux") return `linux-${processor}`;
+	if (processor === "arm64") return "darwin-arm64";
 	const appleSilicon = spawnSync("/usr/sbin/sysctl", ["-n", "hw.optional.arm64"], { encoding: "utf8" });
 	return appleSilicon.stdout?.trim() === "1" ? "darwin-arm64" : "darwin-x64";
 }

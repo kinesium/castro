@@ -1,6 +1,6 @@
 # Security policy
 
-Castro runs on your Mac as you, with your permissions, and so does the agent it runs.
+Castro runs on your machine as you, with your permissions, and so does the agent it runs.
 Like pi, which Castro is built on, the agent has no sandbox: it reads and writes files and runs commands as you do, and it treats your home folder, your configuration and the repositories you work in as trusted.
 Keep it in trusted repositories, or contain it in a virtual machine or container of your own.
 

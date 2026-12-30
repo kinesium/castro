@@ -11,6 +11,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { castermPlace } from "../casterm/api.ts";
 import { reportTitle } from "../casterm/reporting.ts";
 import { thisBuild } from "../cli/version.ts";
+import { HANDOFF_MESSAGE } from "../history/entries.ts";
 import { promptTitle } from "../history/session-facts.ts";
 import { log } from "../log.ts";
 import { type SessionAnswer, type SessionCommand, serveSessionCommands } from "../sessions/commands.ts";
@@ -26,6 +27,7 @@ import { ensureSocketDir } from "../socket-paths.ts";
 import { workspaceRoot } from "../workspace.ts";
 import { dismissDialog } from "./agent-tui.ts";
 import { backgroundCommands } from "./background-tools.ts";
+import type { HandoffMessageDetails } from "./handoff.ts";
 import { isOwnOverlay, promptQuestion } from "./own-overlays.ts";
 import { sessionModel } from "./routed-model.ts";
 import { describeToolCall, oneLine, SessionStateTracker } from "./session-state.ts";
@@ -111,6 +113,15 @@ function sessionTitle(ctx: ExtensionContext): string | undefined {
 			const title = promptTitle(textOf(entry.message.content));
 			if (title) return title;
 		}
+	}
+	return undefined;
+}
+
+function continuedFrom(ctx: ExtensionContext): OpenSessionRecord["session"]["continues"] {
+	for (const entry of ctx.sessionManager.getEntries()) {
+		if (entry.type !== "custom_message" || entry.customType !== HANDOFF_MESSAGE) continue;
+		const details = entry.details as Partial<HandoffMessageDetails> | undefined;
+		return details?.from && details.reason ? { id: details.from, reason: details.reason } : undefined;
 	}
 	return undefined;
 }
@@ -253,6 +264,7 @@ export function openSession(pi: ExtensionAPI): void {
 			id: ctx.sessionManager.getSessionId(),
 			file: ctx.sessionManager.getSessionFile(),
 			title,
+			continues: continuedFrom(ctx),
 		};
 		const changes = {
 			session,

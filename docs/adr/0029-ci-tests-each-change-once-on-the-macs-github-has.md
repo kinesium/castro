@@ -1,5 +1,7 @@
 # CI tests each change once, on the Macs GitHub has
 
+Partly superseded by [ADR-0032](0032-castro-runs-on-linux-too.md): a change is tested on Linux too.
+
 CI ran the whole suite on Apple silicon and on Intel, and the end-to-end level again on the oldest herdr, four times for a change on its way to a release: on its pull request, on `main` after the merge, on the release's commit and on its tag.
 In CI's first three weeks, from December 2 to 24, 2026, GitHub gave no runner to 165 of the 541 jobs that asked for an Apple silicon Mac, and to 2 of the 218 that asked for an Intel one, since it has been short of Apple silicon since November, under every label ([actions/runner-images#15291](https://github.com/actions/runner-images/issues/15291)).
 A pull request that passed took 31 minutes in the median, and 70 from December 22, 0.8.0's release over two and a half hours, and a third of the runners' time went to files that had passed already.

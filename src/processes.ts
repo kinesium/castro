@@ -1,4 +1,4 @@
-// What macOS says about processes. Castro records the pids of its agents, and pids are reused, so it checks what a pid
+// What the system says about processes. Castro records the pids of its agents, and pids are reused, so it checks what a pid
 // runs before trusting one it recorded.
 import { spawnSync } from "node:child_process";
 import { readdirSync, rmSync } from "node:fs";

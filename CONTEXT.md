@@ -31,7 +31,7 @@ Castro has exactly one agent harness, pi.
 _Avoid_: agent CLI, coding agent (when meaning the program)
 
 **Installed version**:
-One version of Castro kept on your Mac beside the others, with the pi, Node, ripgrep and fd it was tested with; one is current, and `castro rollback` returns to the one before it.
+One version of Castro kept on your machine beside the others, with the pi, Node, ripgrep and fd it was tested with; one is current, and `castro rollback` returns to the one before it.
 _Avoid_: installation, build (on its own)
 
 **Release**:
@@ -39,11 +39,11 @@ A version of Castro that CI built from a tag of its repository, tested on a clea
 _Avoid_: build (on its own), local build
 
 **Local build**:
-A version of Castro built on your Mac from a checkout of its repository, installed with `castro update --from`, as when trying a change during development.
+A version of Castro built on your machine from a checkout of its repository, installed with `castro update --from`, as when trying a change during development.
 _Avoid_: dev build, release
 
 **Update**:
-Moving your Mac to a newer release of Castro, with `castro update`.
+Moving your machine to a newer release of Castro, with `castro update`.
 _Avoid_: upgrade
 
 **Self-install**:

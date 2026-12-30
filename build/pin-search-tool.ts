@@ -1,4 +1,4 @@
-// npm run pin-search-tool -- <ripgrep|fd> <version>: pins the SHA-256 of a release's macOS downloads into
+// npm run pin-search-tool -- <ripgrep|fd> <version>: pins the SHA-256 of a release's downloads into
 // build/<tool>/<version>.json, replacing the pin there.
 // Neither project signs its releases, so the hashes are the digests GitHub computed when the release's files were
 // uploaded, and each download is hashed here too, so a file that changed since then is caught.

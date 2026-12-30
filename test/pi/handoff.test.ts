@@ -169,9 +169,9 @@ describe("handoffs", () => {
 	test("hand off on their own as a run ends past the threshold, cutting a long last message in the middle", async ({
 		sandbox,
 	}) => {
-		settings(sandbox, "[handoff]\nthreshold = 40_000\n");
+		settings(sandbox, "[handoff]\nthreshold = 20_000\n");
 		const model = scriptedModel(sandbox, [{ text: "Read it all." }, { text: HANDOFF }, { text: "Done." }]);
-		const log = Array.from({ length: 4000 }, (_, i) => `Line ${i} of the build log, which goes on and on`).join("\n");
+		const log = Array.from({ length: 2000 }, (_, i) => `Line ${i} of the build log, which goes on and on`).join("\n");
 		const agent = sandbox.startTerminal([...model.args, `Read this log:\n${log}`], { env: model.env });
 		try {
 			// The long message pushes the handoff's line off the screen, so the session files and the meter tell. The
@@ -189,12 +189,12 @@ describe("handoffs", () => {
 				| (Entry & { details?: { reason: string; tokens?: number } })
 				| undefined;
 			expect(handoff?.details?.reason).toBe("threshold");
-			expect(handoff?.details?.tokens).toBeGreaterThan(40_000);
+			expect(handoff?.details?.tokens).toBeGreaterThan(20_000);
 			const user = continued.entries.find((entry) => entry.message?.role === "user")?.message;
 			const said = text(user?.content);
 			expect(said).toMatch(/^Read this log:\nLine 0 of the build log/);
 			expect(said).toContain("characters cut here; the whole of it is in session");
-			expect(said).toMatch(/Line 3999 of the build log, which goes on and on$/);
+			expect(said).toMatch(/Line 1999 of the build log, which goes on and on$/);
 			expect(said.length).toBeLessThan(13_000);
 			// A run in the continued session, which is lean again, hands off no more.
 			agent.write("Carry on\r");
@@ -270,14 +270,14 @@ describe("the finishing dialog", () => {
 	test("opens in the continued session of a handoff its run ended past the threshold with, which goes first", async ({
 		sandbox,
 	}) => {
-		settings(sandbox, "[handoff]\nthreshold = 40_000\n");
+		settings(sandbox, "[handoff]\nthreshold = 20_000\n");
 		repository(sandbox, "feat/login");
 		const model = scriptedModel(sandbox, [
 			{ toolCalls: [{ name: "task", arguments: { action: "finish", outcome: "Merged as #8" } }] },
 			{ text: "Done with login." },
 			{ text: HANDOFF },
 		]);
-		const log = Array.from({ length: 4000 }, (_, i) => `Line ${i} of the build log, which goes on and on`).join("\n");
+		const log = Array.from({ length: 2000 }, (_, i) => `Line ${i} of the build log, which goes on and on`).join("\n");
 		const agent = sandbox.startTerminal([...model.args, "--task", "login", `Ship it once this passes:\n${log}`], {
 			env: model.env,
 		});

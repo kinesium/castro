@@ -57,7 +57,7 @@ The folders of a major version no installed version runs any more are removed: y
 ## Releases and updates
 
 - You cut a release: `npm run release -- <patch|minor|major|version>` checks that `main` is clean, current with GitHub and passed CI, as the pull request it merged with the same files, and that the package installs from scratch and starts on your Mac, sets the version in `package.json`, commits it and tags the commit `v<version>`; pushing the tag is yours ([ADR-0021](adr/0021-releases-built-by-ci-upgrades-merged-by-tests.md)).
-- The tag has CI build the package on a clean Mac and test that it installs, updates and starts, since the rest passed on the same files already ([ADR-0029](adr/0029-ci-tests-each-change-once-on-the-macs-github-has.md)): CI attests the package's build provenance and publishes a GitHub release with the package, `castro-<version>.tar.gz`, one for both Macs, its provenance as a Sigstore bundle, `castro-<version>.tar.gz.sigstore.json`, and `install.sh`, with notes listing the commits since the previous release and the pi and Node it pins.
+- The tag has CI build the package on a clean Mac and test that it installs, updates and starts, since the rest passed on the same files already ([ADR-0029](adr/0029-ci-tests-each-change-once-on-the-macs-github-has.md)): CI attests the package's build provenance and publishes a GitHub release with the package, `castro-<version>.tar.gz`, one for every platform, its provenance as a Sigstore bundle, `castro-<version>.tar.gz.sigstore.json`, and `install.sh`, with notes listing the commits since the previous release and the pi and Node it pins.
   The job that signs and publishes runs neither npm nor the repository's code, and the release is a draft until all its files are there.
 - A release is identified by its version alone, as `castro 0.2.0`, while a local build adds its commit, as `0.2.0+3c87861`, so a local build of a released commit never passes for the release.
 - The license notices of every package a release ships are part of it.
@@ -73,7 +73,7 @@ The folders of a major version no installed version runs any more are removed: y
 - An agent starting in your terminal checks for a newer release at most once a day, in the background so the start never waits, and says so: `Castro 0.3.0 is out; castro update installs it.`
   Castro's log says what each check found.
   pi's offline mode and `PI_SKIP_VERSION_CHECK`, pi's own switch for its notice, turn the check off.
-- `curl -fsSL https://github.com/kinesium/castro/releases/latest/download/install.sh | sh` installs Castro on a Mac that has none.
+- `curl -fsSL https://github.com/kinesium/castro/releases/latest/download/install.sh | sh` installs Castro on a Mac or Linux machine that has none.
   It downloads the release and Castro's Node, checks both against SHA-256 hashes written into the script when the release was made, and installs the release as `castro update --from` does, which links `castro` into `~/.local/bin`.
   Running it again repairs an install, or updates one that `castro update` cannot.
 - Versions up to 0.9 brought an editor, keys and a herdr plugin of Castro's ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
@@ -357,7 +357,7 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 
 ## Open sessions and the orchestrator
 
-- Every agent in pi's interactive mode, in any terminal, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
+- Every agent in pi's interactive mode, in any terminal, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, the session it carries on from after a handoff, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
   - Working: a run is under way, with the tool it runs, such as `$ npm test`, or the start of what the model just said.
   - Waiting for you: a question or a confirmation waits on you, with its title.
   - Idle: no run, with the start of the last answer, or "stopped" after a stopped run.
@@ -483,7 +483,7 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 
 - Castro has no background service ([ADR-0011](adr/0011-no-background-service.md)), and nothing it starts outlives the command that started it.
 - A command's workspace is the git worktree holding the folder it runs in, or the superproject's when that is a submodule, and outside git the folder itself.
-  Its path is resolved to the one macOS keeps on disk, so links and differences in case lead to the same workspace.
+  Its path is resolved to the one on disk, so links, and on a Mac differences in case, lead to the same workspace.
 - Shared state (tasks, lessons, account lists, usage history) lives in files and an SQLite database that every Castro process reads and writes directly, safely alongside the others.
 - `castro doctor` checks where Castro keeps state that can drift, says what it found, and fixes it: the links that give pi Castro's own ripgrep and fd, and the space the session files and the history index take.
 
@@ -495,11 +495,12 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
   - unit tests with vitest
   - package tests: the built package, that it holds all it loads, installs from scratch, updates from and to other versions and starts, each under a throwaway home; these are what a release runs again
   - pi integration tests: real pi sessions with Castro's extensions, driven by pi's scripted test model (`fauxProvider`), so they spend no tokens; these gate pi upgrades
-- macOS only, until there is a reason for Linux.
+- macOS and Linux, on arm64 and x64, from one package ([ADR-0032](adr/0032-castro-runs-on-linux-too.md)).
 - A public GitHub repository, opened before Castro's first release, so releases and CI need no credentials, the upgrade job only its own GitHub App's, and all have what GitHub gives public repositories: free hosted runners, macOS included, rulesets with required checks, auto-merge and artifact attestations.
 - Castro is MIT-licensed, as pi is, and each release carries the license notices of the packages it ships.
 - CI runs the tests on GitHub's hosted macOS runners, so every run starts from a clean Mac, which is the only real test of installing and setting up Castro from scratch; each run also installs Castro with `install.sh` under a throwaway home, and updates between the build and Castro's newest release ([ADR-0026](adr/0026-each-release-installs-itself.md)).
   It tests each change once, on its pull request, a job for each level that runs castro, on Intel Macs, since GitHub is short of Apple silicon ones ([ADR-0029](adr/0029-ci-tests-each-change-once-on-the-macs-github-has.md)).
+  A job on Linux runs every level there.
   Its workflows pin every action by commit, give each job only the permissions it needs, and are linted by actionlint and zizmor, and a daily audit checks the packages Castro ships against known vulnerabilities, failing on any advisory that is not reviewed, with the reason it does not reach Castro, in `build/audit-exceptions.json`.
 - An automated job, run daily, moves Castro to each new pi version, after checking that Castro's patched copy of pi's build script still reproduces pi's own bundle ([ADR-0014](adr/0014-one-bundle-built-with-pis-own-build-script.md)), and moves Node, ripgrep and fd to their newest versions ([ADR-0021](adr/0021-releases-built-by-ci-upgrades-merged-by-tests.md)).
   Each upgrade is a pull request of its own, opened by Castro's GitHub App so CI runs on it as on anyone's, that merges itself once CI passes, behind a rule on `main` that requires CI and branches up to date with it, so upgrades merge one at a time, each tested on top of the last, as a merge queue brings the next one up to date after each merge; a new major version of Node waits for you instead.

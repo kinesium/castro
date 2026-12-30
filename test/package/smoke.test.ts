@@ -99,7 +99,7 @@ describe("the built castro", () => {
 		const results = join(sandbox.root, "results.jsonl");
 		const model = scriptedModel(sandbox, [{ text: "Done." }]);
 		const result = await sandbox.run([...model.args, "--mode", "json", "-p", "Say hello"], {
-			env: { ...model.env, CASTRO_TEST_PROBE: "native", CASTRO_TEST_RESULTS: results },
+			env: { ...model.env, CASTRO_TEST_PROBE: "native", CASTRO_TEST_RESULTS: results, DISPLAY: ":0" },
 		});
 		expect(result.status, result.stderr).toBe(0);
 		const [probe] = readFileSync(results, "utf8")
@@ -108,8 +108,10 @@ describe("the built castro", () => {
 			.map((line) => JSON.parse(line));
 		expect(probe).toEqual({ probe: "native", getImage: "function", getText: "function" });
 		for (const arch of ["arm64", "x64"]) {
-			const helper = join(piDir, "dist", "bundle", "native", "darwin", "prebuilds", `darwin-${arch}`);
-			expect(readdirSync(helper)).toEqual(["darwin-platform.node"]);
+			const helpers = (system: string) =>
+				readdirSync(join(piDir, "dist", "bundle", "native", system, "prebuilds", `${system}-${arch}`));
+			expect(helpers("darwin")).toEqual(["darwin-platform.node"]);
+			expect(helpers("linux")).toEqual(["linux-platform-x11.node"]);
 		}
 	});
 

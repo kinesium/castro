@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomically } from "../atomic-write.ts";
 import type { CastermPlace } from "../casterm/api.ts";
+import type { HandoffReason } from "../handoffs/handoff.ts";
 import { processExists } from "../processes.ts";
 import { PROCESS_TITLE } from "../setup/running.ts";
 import { socketPath } from "../socket-paths.ts";
@@ -34,7 +35,13 @@ export interface OpenSessionRecord {
 	workspace: string;
 	/** The Casterm pane the agent runs in, if it runs in one. */
 	casterm?: CastermPlace;
-	session: { id: string; file?: string; title?: string };
+	session: {
+		id: string;
+		file?: string;
+		title?: string;
+		/** The session a handoff carried on from, by which whoever knew that one's id finds its work here. */
+		continues?: { id: string; reason: HandoffReason };
+	};
 	/** The folder under ~/.castro/projects of the project its workspace belongs to. */
 	project?: string;
 	/** The session's task, whose name and plan's progress show in place of its title. */
@@ -89,7 +96,7 @@ export function readOpenSession(file: string): OpenSessionRecord | undefined {
 	}
 }
 
-/** A process as macOS lists it: its command, which is castro's title for an agent, and when it started. */
+/** A process as ps lists it: its command, which is castro's title for an agent, and when it started. */
 export interface ProcessFacts {
 	command: string;
 	/** In milliseconds since the epoch. */
@@ -97,7 +104,7 @@ export interface ProcessFacts {
 }
 
 /**
- * What macOS says of some pids, in one ps, without blocking; a pid that is gone is left out. Undefined when ps did not
+ * What the system says of some pids, in one ps, without blocking; a pid that is gone is left out. Undefined when ps did not
  * run or finish, which tells nothing of any pid.
  */
 export async function processFacts(pids: readonly number[]): Promise<Map<number, ProcessFacts> | undefined> {
@@ -121,6 +128,14 @@ export async function processFacts(pids: readonly number[]): Promise<Map<number,
 		if (!Number.isNaN(started)) facts.set(Number(match[1]), { command: (match[3] ?? "").trim(), started });
 	}
 	return facts;
+}
+
+/**
+ * How much later than its record an agent may seem to have started: ps gives whole seconds, and on Linux counts from
+ * the boot, which moves as the clock is set.
+ */
+export function startSlackMs(system: NodeJS.Platform = process.platform): number {
+	return system === "linux" ? 60_000 : 1000;
 }
 
 /**
@@ -158,8 +173,7 @@ export class Liveness {
 		const dead: OpenSessionRecord[] = [];
 		for (const record of asked) {
 			const fact = facts.get(record.pid);
-			// ps gives whole seconds.
-			const live = fact?.command === PROCESS_TITLE && fact.started <= record.started + 1000;
+			const live = fact?.command === PROCESS_TITLE && fact.started <= record.started + startSlackMs();
 			if (live) this.#confirmed.add(keyOf(record));
 			else {
 				this.#dead.add(keyOf(record));
@@ -190,7 +204,7 @@ function readOpenSessions(home: string): OpenSessionRecord[] {
 
 /**
  * The records of every open session, forgetting those whose process is gone; cheap enough to call on every change, as
- * it asks macOS only whether each pid exists. confirmOpenSessions tells the agents from pids reused since.
+ * it asks the system only whether each pid exists. confirmOpenSessions tells the agents from pids reused since.
  */
 export function openSessions(home: string = homedir(), liveness: Liveness = sharedLiveness): OpenSessionRecord[] {
 	const open: OpenSessionRecord[] = [];

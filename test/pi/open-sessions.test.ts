@@ -4,6 +4,7 @@
 import { describe, expect } from "vitest";
 import { sendSessionCommand } from "../../src/sessions/commands.ts";
 import { type OpenSessionRecord, openSessions } from "../../src/sessions/open-sessions.ts";
+import { AGENT_READY, STARTUP_MS } from "../support/sandbox.ts";
 import { test } from "./fixtures.ts";
 import { scriptedModel } from "./scripted-model.ts";
 
@@ -97,6 +98,49 @@ describe("an open session", () => {
 			agent.write("\x04");
 			await agent.waitForExit();
 			expect(openSessions(sandbox.home)).toEqual([]);
+		} finally {
+			agent.dispose();
+		}
+	});
+
+	test("names the session it carries on from after a handoff, still after /restart, and none after /new", async ({
+		sandbox,
+	}) => {
+		const model = scriptedModel(sandbox, [
+			{ text: "Wrote the form." },
+			{ text: "## What comes next\n\nIts validation." },
+		]);
+		const agent = sandbox.startTerminal(model.args, { env: model.env });
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			const [first] = await eventually(sandbox.home, (records) => records.length === 1);
+			expect(first?.session.continues).toBeUndefined();
+			agent.write("Build the form\r");
+			await agent.waitForScreen("Wrote the form.", 30_000);
+
+			agent.write("/handoff\r");
+			const [continued] = await eventually(sandbox.home, ([record]) => record?.session.id !== first?.session.id);
+			const continues = { id: first?.session.id, reason: "asked" };
+			expect(continued?.session.continues).toEqual(continues);
+			expect(continued).toMatchObject({ pid: first?.pid, started: first?.started, socket: first?.socket });
+
+			await agent.waitForScreen("handed off as you asked", 30_000);
+			agent.write("/restart\r");
+			const [restarted] = await eventually(
+				sandbox.home,
+				([record]) => record !== undefined && record.started !== first?.started,
+			);
+			expect(restarted?.session).toMatchObject({ id: continued?.session.id, continues });
+
+			await agent.waitForStillScreen();
+			agent.write("/new\r");
+			const [another] = await eventually(
+				sandbox.home,
+				([record]) => record !== undefined && record.session.id !== continued?.session.id,
+			);
+			expect(another?.session.continues).toBeUndefined();
+			agent.write("\x04");
+			await agent.waitForExit();
 		} finally {
 			agent.dispose();
 		}

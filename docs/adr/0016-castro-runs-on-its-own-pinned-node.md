@@ -1,6 +1,6 @@
 # Castro runs on its own pinned Node
 
-Each Castro release names the exact Node version it was tested on, with the SHA-256 of that Node's macOS downloads, and installing Castro downloads that Node, checks it against those hashes and keeps it beside the installed versions.
+Each Castro release names the exact Node version it was tested on, with the SHA-256 of that Node's download for each platform, and installing Castro downloads that Node, checks it against those hashes and keeps it beside the installed versions.
 The `castro` launcher runs that Node by its full path, so what runs is exactly what the tests ran, whatever nvm, Homebrew or the terminal's environment put first on the `PATH`.
 We chose this because a typical Mac has several Nodes that change underneath, and a command another program starts can find a different one than your shell does: nvm's Node, say, is on the `PATH` only in interactive shells, and behind it can be Homebrew's of another major version or an installer's that is too old for pi.
 

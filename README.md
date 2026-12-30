@@ -8,7 +8,8 @@ Castro is in daily use, and until it has a stable version, anything may change b
 
 ## Installing
 
-Castro runs on macOS, on Apple silicon and Intel, and needs Xcode's Command Line Tools (`xcode-select --install`).
+Castro runs on macOS and Linux, on arm64 and x64 processors.
+On macOS it needs Xcode's Command Line Tools (`xcode-select --install`), and on Linux glibc, `git`, `curl` and `ps`, so not Alpine.
 
 ```sh
 curl -fsSL https://github.com/kinesium/castro/releases/latest/download/install.sh | sh

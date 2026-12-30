@@ -13,7 +13,7 @@ These stay as they are, since every installed version from this one on reads the
 - GitHub's `releases/latest` redirect names the newest release, and each release has `castro-<version>.tar.gz` and its provenance, `castro-<version>.tar.gz.sigstore.json`.
 - The provenance is signed by `.github/workflows/release.yml` for the release's tag, in the repository GitHub knows by the id 1480700538, as the installed version's `castro.releases` names them; renaming the workflow needs a release that accepts both names first ([ADR-0021](0021-releases-built-by-ci-upgrades-merged-by-tests.md)).
   The repository's name and owner may change, since its id does not and GitHub leads on from its earlier names; versions up to 0.10.0 know it by its first name alone.
-- The package extracts to a `castro` folder whose `package.json` has `"name": "castro"`, `castro.build`, the release's version for a release, and `castro.node`, the Node it runs on: its `version` and, for each Mac, `downloads.<darwin-arm64|darwin-x64>` with Node's own `file` name and its `sha256`.
+- The package extracts to a `castro` folder whose `package.json` has `"name": "castro"`, `castro.build`, the release's version for a release, and `castro.node`, the Node it runs on: its `version` and, for each platform, `downloads.<darwin-arm64|darwin-x64|linux-arm64|linux-x64>` with Node's own `file` name and its `sha256`.
 - `node bin/castro.js update --self --from <that folder> [--force]`, on that Node, installs the package and makes it current, saying what it does as it goes, and exits with 0 once it has and with another status when it could not.
 
 ## Considered Options
