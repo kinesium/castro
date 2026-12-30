@@ -1,7 +1,7 @@
 // kalfa in the built castro (ADR-0031): the question before the first session and /kalfa, its release installed on
 // Castro's own Node, and what its Modules load, set and refuse in a session.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, inject } from "vitest";
 import { installKalfa } from "../../src/kalfa/install.ts";
@@ -97,7 +97,60 @@ describe("choosing how agents work", () => {
 	});
 });
 
+/** A Module of your own, which says a word on each message, and ends the run once the agent made the file enough. */
+const PROBE = {
+	"module.yaml":
+		"schema: 2\ntitle: Probe\nsummary: Says a word\nabout: Says a word.\nevents:\n  prompt.submit:\n  tool.after:\n",
+	"module.ts": `import { existsSync } from "node:fs";
+export default {
+	on: {
+		"prompt.submit": ({ prompt }) => ({ context: "Heard: " + prompt }),
+		"tool.after": ({ cwd }) => (existsSync(cwd + "/enough") ? { stop: "That is enough" } : undefined),
+	},
+};
+`,
+};
+
 describe("a session with kalfa", () => {
+	test("hears a Module on a message sent while the agent works, and ends the run where it says so", async ({
+		sandbox,
+		kalfa,
+	}) => {
+		repository(sandbox, "feat/login");
+		const module = join(sandbox.root, "probe");
+		mkdirSync(module);
+		for (const [file, text] of Object.entries(PROBE)) writeFileSync(join(module, file), text);
+		kalfa("setup", "modules", "add", module);
+		kalfa("setup", "enable", "probe");
+		const model = scriptedModel(sandbox, [
+			shell("sleep 4"),
+			{ text: "Slept." },
+			shell("touch enough"),
+			{ text: "Went on." },
+		]);
+		const agent = sandbox.startTerminal(model.args, { env: model.env });
+		const session = () => {
+			const [folder = ""] = readdirSync(join(sandbox.agentDir, "sessions"));
+			const dir = join(sandbox.agentDir, "sessions", folder);
+			return readFileSync(join(dir, readdirSync(dir)[0] ?? ""), "utf8");
+		};
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			agent.write("Sleep\r");
+			await agent.waitForScreen("sleep 4", 30_000);
+			agent.write("And the menu\r");
+			await agent.waitForScreen("Slept.", 30_000);
+			expect(session()).toContain("Heard: And the menu");
+
+			agent.write("Enough\r");
+			await agent.waitForScreen("That is enough", 30_000);
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			expect(agent.screen()).not.toContain("Went on.");
+		} finally {
+			agent.dispose();
+		}
+	});
+
 	test("has its skills, its variables and its refusals", async ({ sandbox, kalfa }) => {
 		repository(sandbox, "feat/login");
 		kalfa("rules", "add", "--layer", "personal", "--summary", "Keep each line short");

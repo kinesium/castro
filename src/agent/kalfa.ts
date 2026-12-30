@@ -119,8 +119,9 @@ class KalfaSession {
 	/** Hands in what happened, where a Module waits for it, and tells you what kalfa says to you. */
 	async raise(ctx: ExtensionContext, event: KalfaEvent): Promise<Answer> {
 		const [session, resources] = [this.#session, this.#resources];
-		if (!session || !resources || !isWanted(event, resources, this.#woken)) return NO_ANSWER;
+		if (!session || !resources) return NO_ANSWER;
 		try {
+			if (!isWanted(event, resources, this.#woken)) return NO_ANSWER;
 			const answer = await raiseEvent(session, event);
 			if (this.#session !== session) return NO_ANSWER;
 			this.#woken = new Set(answer.wake);
@@ -149,10 +150,13 @@ class KalfaSession {
 		return this.#withPrompt.splice(0).join("\n\n");
 	}
 
-	/** Has the agent read text in the run that goes on, before its next request. */
+	/**
+	 * Has the agent read text in the run that goes on, before its next request. It is not queued, as pi takes one queued
+	 * message a turn, and this would hold yours up.
+	 */
 	tellAgent(context: readonly string[]): void {
 		const content = context.join("\n\n");
-		if (content) this.#pi?.sendMessage({ customType: KALFA_MESSAGE, content, display: true }, { deliverAs: "steer" });
+		if (content) this.#pi?.sendMessage({ customType: KALFA_MESSAGE, content, display: true }, { triggerTurn: false });
 	}
 }
 
@@ -220,7 +224,9 @@ export function kalfaInterface(pi: ExtensionAPI, isHeld: () => boolean): void {
 		});
 		const refused = [...block, ...stop];
 		if (refused.length === 0) {
-			kalfaSession.withPrompt(context);
+			// One sent while the agent works joins its run, which starts no other that could bring it.
+			if (event.streamingBehavior) kalfaSession.tellAgent(context);
+			else kalfaSession.withPrompt(context);
 			return { action: "continue" };
 		}
 		tell(ctx, refused);
@@ -249,8 +255,11 @@ export function kalfaInterface(pi: ExtensionAPI, isHeld: () => boolean): void {
 	});
 
 	pi.on("tool_result", async (event, ctx) => {
-		const { context } = await kalfaSession.raise(ctx, { event: "tool.after", tool: event.toolName });
-		kalfaSession.tellAgent(context);
+		const { context, stop } = await kalfaSession.raise(ctx, { event: "tool.after", tool: event.toolName });
+		if (stop.length > 0) {
+			tell(ctx, stop);
+			ctx.abort();
+		} else kalfaSession.tellAgent(context);
 	});
 
 	pi.on("agent_settled", (_event, ctx) => void kalfaSession.raise(ctx, { event: "turn.end" }));
