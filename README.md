@@ -59,8 +59,8 @@ An agent already open says when another version becomes current; `/restart` star
 - Long commands run in the background, which Down in the empty message box shows and Ctrl+Option+B moves a running command to.
 - In Casterm, the agent finds definitions, usages and errors with the editor's language servers, your messages say where you are in the editor, which Ctrl+Option+Shift+U turns off for a session, and a click with Cmd on a file it names opens it there.
 - Castro draws the whole of the agent's screen in the terminal's own colors; `motion = false` under `[look]` in `~/.castro/config.toml` keeps it still.
-- The agent's `rm` leaves your home folder, the disk and what lies at the top of both alone, also from inside a script, so an empty variable in a command costs nothing.
 - `castro import` brings over what you choose from your pi and Claude Code setups, and `castro doctor` checks, and fixes, what can drift.
+- The agent's `rm` leaves your home folder, the disk and what lies at the top of both alone, also from inside a script, so an empty variable in a command costs nothing.
 
 pi's own features work as they do in pi: skills, prompt templates, themes, packages, MCP servers, `/tree`, `/fork` and thinking levels, and `~/.castro/agent/keybindings.json` for its keys.
 
