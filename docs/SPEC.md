@@ -421,6 +421,14 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 - The session waits on you meanwhile, for the orchestrator and Casterm, with the questions as what it asks.
 - Outside Castro's own terminal UI, each question is a dialog of the client's, and where nobody can answer, the agent is told to take what it would recommend and say so.
 
+### Side questions
+
+- `/btw`, with a question behind it, asks the session's model something beside the conversation, also while the agent works, and neither the question nor its answer enters the session.
+- It opens as a sheet over the page, where the answer stands as it is written; whatever you type next is asked on, and Esc closes the sheet and stops an answer that is under way.
+- The model has the conversation as it was sent last, with the same prompt and tools, so the provider reads it from its cache and a question costs little more than its answer; a step that goes on, as a command that still runs, is left out.
+- It answers from what it knows and uses no tool; what would need one belongs in the conversation.
+- What a side question cost counts in the session.
+
 ## Providers and accounts
 
 - Each project, or a folder of projects such as `~/projects/work`, has an account list: the accounts it may use, in order of preference ([ADR-0009](adr/0009-accounts-allowed-per-project-and-switched-by-choice.md)).

@@ -43,7 +43,7 @@ export default function castroTestExtension(pi: ExtensionAPI): void {
 			},
 		});
 		faux.setResponses(
-			script.steps.map(() => async (_context, options, _state, model) => {
+			script.steps.map(() => async (context, options, _state, model) => {
 				const step = script.steps[script.next++];
 				if (!step) throw new Error("No more scripted steps");
 				if (step.error) {
@@ -53,6 +53,12 @@ export default function castroTestExtension(pi: ExtensionAPI): void {
 					return fauxAssistantMessage([], { stopReason: "error", errorMessage: message });
 				}
 				if (step.headers) await options?.onResponse?.({ status: 200, headers: step.headers }, model);
+				if (step.tellsContext) {
+					const last = JSON.stringify(context.messages.at(-1)?.content);
+					return fauxAssistantMessage([
+						fauxText(`It was sent ${context.messages.map(({ role }) => role).join(", ")}: ${last}`),
+					]);
+				}
 				return fauxAssistantMessage([
 					...(step.thinking === undefined ? [] : [fauxThinking(step.thinking)]),
 					...(step.text === undefined ? [] : [fauxText(step.text)]),

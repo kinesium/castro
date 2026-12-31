@@ -233,6 +233,10 @@ _Avoid_: background task, job, run
 How Castro's terminal UI is drawn, named Lamplight: one light, which is where you should look, in the terminal's own colors.
 _Avoid_: theme (pi's themes are another), skin
 
+**Side question**:
+Something you ask the session's model with `/btw`, beside the conversation: it answers from what it knows, and neither enters the session.
+_Avoid_: question (one the agent asks you), aside, side chat
+
 **Landing**:
 A session's first page, before anything is said in it, with the word Castro, the project's open tasks and its latest sessions.
 _Avoid_: header, splash, welcome screen
