@@ -192,19 +192,15 @@ export function parseSettings(text: string): ReadSettings {
 		throw error;
 	}
 	const problems: string[] = [];
-	const handoff = { ...DEFAULT_SETTINGS.handoff };
-	const runs = { ...DEFAULT_SETTINGS.runs };
-	const history: HistorySettings = { ...DEFAULT_SETTINGS.history };
-	const look = { ...DEFAULT_SETTINGS.look };
-	const scouts: ScoutSettings = {};
-	const accounts: AccountListSettings = { folders: [] };
+	const settings = structuredClone(DEFAULT_SETTINGS);
+	const { handoff, runs, history, look, accounts } = settings;
 	/** What reads each table's settings, and says what is wrong with one, if anything; the account lists are read apart. */
 	const readers = new Map<string, (key: string, setting: unknown) => string | undefined>([
 		["handoff", (key, setting) => readHandoff(handoff, key, setting)],
 		["runs", (key, setting) => readRuns(runs, key, setting)],
 		["history", (key, setting) => readHistory(history, key, setting)],
 		["look", (key, setting) => readLook(look, key, setting)],
-		["scouts", (key, setting) => readScouts(scouts, key, setting)],
+		["scouts", (key, setting) => readScouts(settings.scouts, key, setting)],
 	]);
 	for (const [name, value] of Object.entries(document)) {
 		const read = readers.get(name);
@@ -226,7 +222,7 @@ export function parseSettings(text: string): ReadSettings {
 			if (problem) problems.push(`${name}.${key} ${problem}; it keeps its default`);
 		}
 	}
-	return { settings: { handoff, runs, history, look, scouts, accounts }, problems };
+	return { settings, problems };
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise. */
