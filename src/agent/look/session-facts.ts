@@ -153,7 +153,13 @@ export class Facts {
 		].join(" ");
 		const size =
 			model && usage && limit && `${usage.tokens === null ? "?" : tokensText(usage.tokens)}/${tokensText(limit)}`;
-		const windows = isSubscription && limited ? mainWindows(readProviderLimits(limited.provider)?.windows ?? []) : [];
+		const known = isSubscription && limited ? readProviderLimits(limited.provider)?.windows : undefined;
+		const windows = limited
+			? mainWindows(
+					(known ?? []).map((window) => windowAt(window, now)),
+					limited,
+				)
+			: [];
 		return {
 			model: {
 				id: model?.id ?? "no model",
@@ -166,7 +172,7 @@ export class Facts {
 			},
 			...(cost > 0 && !isSubscription ? { cost } : {}),
 			tokens: [...(size ? [size] : []), ...(took ? [took] : [])],
-			windows: windows.map((window) => windowAt(window, now)),
+			windows,
 		};
 	}
 }

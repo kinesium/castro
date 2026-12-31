@@ -85,6 +85,21 @@ describe("counting what sessions used", () => {
 		]);
 	});
 
+	it("knows what a task of a project cost, over all its sessions, by whom it was asked", async () => {
+		const { home, file, count } = setup();
+		const tides = task({ id: "tides" });
+		writeFileSync(file("a.jsonl"), header(5) + answer(5, 1, 9) + tides + answer(5, 1, 0.5) + answer(6, 1, 1));
+		writeFileSync(file("b.jsonl"), header(6) + tides + answer(6, 1, 2, "gpt", "openai"));
+		writeFileSync(file("c.jsonl"), header(6, "/w/blog") + tides + answer(6, 1, 50));
+		await count("a.jsonl", "b.jsonl", "c.jsonl");
+		const history = new UsageHistory(home);
+		expect(history.costOf("/projects/shop", "tides")).toEqual([
+			{ provider: "anthropic", cost: 1.5 },
+			{ provider: "openai", cost: 2 },
+		]);
+		history.close();
+	});
+
 	it("counts what asks a model beside the conversation too, and a summary as the model's that answered last", async () => {
 		const { file, count, rows } = setup();
 		const warm = { type: "usage", timestamp: at(5), kind: "cache_warm", provider: "anthropic", model: "opus" };

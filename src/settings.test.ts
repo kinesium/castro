@@ -66,7 +66,7 @@ describe("Castro's settings", () => {
 
 	it("name what is wrong, and keep the default for it", () => {
 		const read = parseSettings(
-			'[handoff]\nautomatic = "yes"\nthreshold = 300\nidle_threshold = 90_000\n[history]\nmonths = 3\nindex-months = 0\n[usage]\n',
+			'[handoff]\nautomatic = "yes"\nthreshold = 300\nidle_threshold = 90_000\n[history]\nmonths = 3\nindex-months = 0\n[spend]\n[usage]\nwarn-at = 0.8\nwarn-task-spend = "20"\n',
 		);
 		expect(read.settings).toEqual(DEFAULT_SETTINGS);
 		expect(read.problems).toEqual([
@@ -75,7 +75,9 @@ describe("Castro's settings", () => {
 			"handoff.idle_threshold is not a setting Castro knows; it keeps its default",
 			"history.months is not a setting Castro knows; it keeps its default",
 			"history.index-months should be a whole number of months, 1 or more; it keeps its default",
-			"usage is not a setting Castro knows; it keeps its default",
+			"spend is not a setting Castro knows; it keeps its default",
+			"usage.warn-at should be a whole number of percent, 1 to 100; it keeps its default",
+			"usage.warn-task-spend should be a number of dollars, as 20; it keeps its default",
 		]);
 	});
 

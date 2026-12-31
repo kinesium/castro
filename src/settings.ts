@@ -35,6 +35,13 @@ export interface HistorySettings {
 	deleteSessionsAfterMonths?: number;
 }
 
+export interface UsageSettings {
+	/** The share of a limit window, in percent, that an agent warns of as an account passes it. */
+	warnAt: number;
+	/** How many dollars a task may take of accounts with an API key before its agent warns. Never, when unset. */
+	warnTaskSpend?: number;
+}
+
 export interface LookSettings {
 	/** The theme the terminal wears while Castro draws in it, or `terminal` for the colors it has itself. Where it is not
 	 * named, it is Ember, unless the terminal has one of the themes already. */
@@ -60,6 +67,7 @@ export interface Settings {
 	handoff: HandoffSettings;
 	runs: RunSettings;
 	history: HistorySettings;
+	usage: UsageSettings;
 	look: LookSettings;
 	accounts: AccountListSettings;
 }
@@ -68,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	handoff: { automatic: true, threshold: 300_000, idleThreshold: 100_000, nearLimit: 98 },
 	runs: { holdAtLimit: true, holdAtFailure: true, keepAwake: true },
 	history: { indexMonths: 12 },
+	usage: { warnAt: 80 },
 	look: { motion: true },
 	accounts: { folders: [] },
 };
@@ -127,6 +136,12 @@ export function settingsTemplate(): string {
 		"# How many months session files are kept, by when each was last active. Unset, Castro never deletes them; set, it",
 		"# deletes older ones with their handoffs, but never an open session's.",
 		"# delete-sessions-after-months = 24",
+		"",
+		"[usage]",
+		"# How much of one of its limits an account has used, in percent, when an agent warns of it.",
+		`# warn-at = ${DEFAULT_SETTINGS.usage.warnAt}`,
+		"# How many dollars a task may take of accounts with an API key before its agent warns. Unset, it never does.",
+		"# warn-task-spend = 20",
 		"",
 		"[look]",
 		"# The theme your terminal wears while Castro runs in it: ember, deep-water, agent-light, smoke, plum, frost, one of",
@@ -190,6 +205,7 @@ export function parseSettings(text: string): ReadSettings {
 	const handoff = { ...DEFAULT_SETTINGS.handoff };
 	const runs = { ...DEFAULT_SETTINGS.runs };
 	const history: HistorySettings = { ...DEFAULT_SETTINGS.history };
+	const usage: UsageSettings = { ...DEFAULT_SETTINGS.usage };
 	const look = { ...DEFAULT_SETTINGS.look };
 	const accounts: AccountListSettings = { folders: [] };
 	/** What reads each table's settings, and says what is wrong with one, if anything; the account lists are read apart. */
@@ -197,6 +213,7 @@ export function parseSettings(text: string): ReadSettings {
 		["handoff", (key, setting) => readHandoff(handoff, key, setting)],
 		["runs", (key, setting) => readRuns(runs, key, setting)],
 		["history", (key, setting) => readHistory(history, key, setting)],
+		["usage", (key, setting) => readUsage(usage, key, setting)],
 		["look", (key, setting) => readLook(look, key, setting)],
 	]);
 	for (const [name, value] of Object.entries(document)) {
@@ -219,7 +236,7 @@ export function parseSettings(text: string): ReadSettings {
 			if (problem) problems.push(`${name}.${key} ${problem}; it keeps its default`);
 		}
 	}
-	return { settings: { handoff, runs, history, look, accounts }, problems };
+	return { settings: { handoff, runs, history, usage, look, accounts }, problems };
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise. */
@@ -230,6 +247,26 @@ export function tomlKey(key: string): string {
 function wholeNumber(setting: unknown): number | undefined {
 	const value = typeof setting === "bigint" ? Number(setting) : setting;
 	return typeof value === "number" && Number.isInteger(value) ? value : undefined;
+}
+
+/** Reads one of the usage's settings; says what is wrong with it, if anything. */
+function readUsage(usage: UsageSettings, key: string, setting: unknown): string | undefined {
+	switch (key) {
+		case "warn-at": {
+			const share = wholeNumber(setting);
+			if (share === undefined || share < 1 || share > 100) return "should be a whole number of percent, 1 to 100";
+			usage.warnAt = share;
+			return undefined;
+		}
+		case "warn-task-spend": {
+			const dollars = typeof setting === "bigint" ? Number(setting) : setting;
+			if (typeof dollars !== "number" || !(dollars > 0)) return "should be a number of dollars, as 20";
+			usage.warnTaskSpend = dollars;
+			return undefined;
+		}
+		default:
+			return "is not a setting Castro knows";
+	}
 }
 
 /** Reads one of the look's settings; says what is wrong with it, if anything. */

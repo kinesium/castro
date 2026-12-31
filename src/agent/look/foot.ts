@@ -5,7 +5,7 @@ import { between, cut, type Line, mark, type Piece, type Row, raw, row, run } fr
 import { bar, ramp } from "../../tui/light.ts";
 import { resetText } from "../../tui/times.ts";
 import { fuel } from "../../tui/tones.ts";
-import { elapsedShare, type LimitWindow } from "../../usage/limit-windows.ts";
+import { elapsedShare, type LimitWindow, tightestWindow } from "../../usage/limit-windows.ts";
 import { ASK_STATUS, EDITOR_STATUS } from "../statuses.ts";
 import type { Look } from "./look.ts";
 
@@ -54,14 +54,15 @@ export function footRows(look: Look, facts: FootFacts, wide: number): Row[] {
 	};
 	const { waiting, background } = facts;
 	const { known } = look;
+	const tightest = tightestWindow(known?.windows ?? []);
 	const right: Piece[] = [
 		...counted("sessions", waiting, `● ${waiting} waiting for you`, tones.asks, 1),
 		...counted("background", background, `▸ ${background} in the background`, tones.muted, 2),
 		...(known?.tokens ?? []).map((tokens, index) => ({ line: [run(tokens, tones.faint), air], rank: 8 + index })),
 		...(known?.cost ? [{ line: [run(`$${known.cost.toFixed(2)}`, tones.muted), air], rank: 5 }] : []),
-		...(known?.windows ?? []).map((window, index) => ({
+		...(known?.windows ?? []).map((window) => ({
 			line: [...meter(look, window), air],
-			rank: index === 0 ? 2 : 4,
+			rank: window === tightest ? 2 : 4,
 		})),
 	];
 	const rows = [between(left, right, wide)];

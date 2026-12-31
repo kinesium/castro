@@ -86,6 +86,7 @@ export class UsageHistory {
 	readonly #drop: StatementSync;
 	readonly #add: StatementSync;
 	readonly #since: StatementSync;
+	readonly #costOf: StatementSync;
 
 	constructor(home: string = homedir()) {
 		const file = usageHistoryFile(home);
@@ -113,6 +114,10 @@ export class UsageHistory {
 			 sum(u.output) AS output, sum(u.cache_read) AS cacheRead, sum(u.cache_write) AS cacheWrite, sum(u.cost) AS cost
 			 FROM usage u JOIN files f ON f.num = u.file WHERE u.day >= ?
 			 GROUP BY u.day, f.project, u.task, u.provider, u.model ORDER BY u.day`,
+		);
+		this.#costOf = this.#db.prepare(
+			`SELECT u.provider, sum(u.cost) AS cost FROM usage u JOIN files f ON f.num = u.file
+			 WHERE f.project = ? AND u.task = ? GROUP BY u.provider`,
 		);
 	}
 
@@ -158,6 +163,11 @@ export class UsageHistory {
 			if (this.#db.isTransaction) this.#db.exec("ROLLBACK");
 			throw error;
 		}
+	}
+
+	/** What a task of a project has cost by now, by the providers' ids. */
+	costOf(project: string, task: string): { provider: string; cost: number }[] {
+		return this.#costOf.all(project, task) as { provider: string; cost: number }[];
 	}
 
 	/** What was used from a day on. */

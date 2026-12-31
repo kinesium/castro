@@ -77,6 +77,34 @@ describe("the limit prompt", () => {
 		});
 	});
 
+	test("is seen coming: an agent warns once as its account passes the share of a limit you set", async ({
+		sandbox,
+	}) => {
+		mkdirSync(join(sandbox.home, ".castro"), { recursive: true });
+		writeFileSync(settingsFile(sandbox.home), "[usage]\nwarn-at = 70\n");
+		const used = (share: number) => ({
+			"anthropic-ratelimit-unified-status": "allowed",
+			"anthropic-ratelimit-unified-5h-utilization": String(share),
+			"anthropic-ratelimit-unified-5h-reset": String(Math.floor(Date.now() / 1000) + 7200),
+		});
+		const step = { name: "bash", arguments: { command: "true" } };
+		const model = scriptedModel(sandbox, [
+			{ toolCalls: [step], headers: used(0.69) },
+			{ toolCalls: [step], headers: used(0.71) },
+			{ text: "All done.", headers: used(0.75) },
+		]);
+		const agent = sandbox.startTerminal([...model.args], { env: model.env });
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			agent.write("Go\r");
+			await agent.waitForScreen("All done.", 30_000);
+			await agent.waitForScreen(/castro-test has used 71% of its 5-hour limit\. It resets at \d\d:\d\d, in/);
+			expect(agent.screen().match(/has used/g)).toHaveLength(1);
+		} finally {
+			agent.dispose();
+		}
+	});
+
 	test("a model you chose while the run worked answers the limit, without the picker", async ({ sandbox }) => {
 		const model = scriptedModel(sandbox, [
 			{ toolCalls: [{ name: "bash", arguments: { command: "sleep 3" } }] },

@@ -101,10 +101,31 @@ export function mergeWindows(known: readonly LimitWindow[], learned: readonly Li
 
 const KIND_ORDER: Record<WindowKind, number> = { session: 0, weekly: 1, "weekly-scoped": 2, monthly: 3, other: 4 };
 
-/** The windows a status line shows for a provider: its 5-hour and weekly ones, or else its monthly ones. */
-export function mainWindows(windows: readonly LimitWindow[]): LimitWindow[] {
+/**
+ * The windows a status line shows for a model: its account's 5-hour and weekly ones, or else the monthly ones, and the
+ * week of the model's own family where that is closer to running out than the account's.
+ */
+export function mainWindows(windows: readonly LimitWindow[], model: { id: string; name?: string }): LimitWindow[] {
 	const main = windows.filter((window) => window.kind === "session" || window.kind === "weekly");
-	return main.length > 0 ? main : windows.filter((window) => window.kind === "monthly");
+	if (main.length === 0) return windows.filter((window) => window.kind === "monthly");
+	const week = main.find((window) => window.kind === "weekly")?.used ?? 0;
+	const own = windows.filter(
+		(window) => window.kind === "weekly-scoped" && window.used > week && counts(window, model),
+	);
+	return [...main, ...own];
+}
+
+/** The windows that passed a share in percent since what was known of them before, if anything was. */
+export function windowsThatPassed(
+	before: ProviderLimits | undefined,
+	after: ProviderLimits | undefined,
+	share: number,
+	now: number,
+): LimitWindow[] {
+	return (after?.windows ?? []).filter((window) => {
+		const known = before?.windows.find(({ kind, label }) => kind === window.kind && label === window.label);
+		return known && windowAt(known, now).used < share && windowAt(window, now).used >= share;
+	});
 }
 
 function byKind(a: LimitWindow, b: LimitWindow): number {
