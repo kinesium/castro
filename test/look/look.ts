@@ -13,7 +13,7 @@ if (args.includes("--list")) {
 	process.exit(0);
 }
 const themeAt = args.indexOf("--theme");
-const wanted = themeAt === -1 ? ["dusk"] : args.splice(themeAt, 2)[1]?.split(",");
+const wanted = themeAt === -1 ? ["ember"] : args.splice(themeAt, 2)[1]?.split(",");
 const sizeAt = args.indexOf("--size");
 const given = sizeAt === -1 ? undefined : args.splice(sizeAt, 2)[1]?.split("x").map(Number);
 const size = given && ([given[0] ?? 110, given[1] ?? 38] satisfies [number, number]);

@@ -455,6 +455,31 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot("finish");
 		},
 	},
+	// The air around the lamp, which moves for as long as the lamp breathes.
+	air: {
+		replies: [],
+		play: async (stage) => {
+			await stage.wait(4000);
+			await stage.film("moves", 4000);
+		},
+	},
+	// Choosing a theme in a terminal that has none of its own, which wears each one gone to.
+	themes: {
+		terminal: "ghostty",
+		replies: SLIDING,
+		play: async (stage) => {
+			await stage.send("The limit counts calls by the clock. Let the minute slide.");
+			await stage.until("boundary with a test", 30_000);
+			await stage.wait(900);
+			await stage.send("/look");
+			await stage.wait(900);
+			for (const theme of ["ember", "deep-water", "agent-light", "smoke", "plum", "frost", "own"]) {
+				await stage.shot(theme);
+				await stage.press("down");
+				await stage.wait(300);
+			}
+		},
+	},
 	// Choosing how agents work, with a task and a lesson that Castro kept itself before.
 	kalfa: {
 		replies: [],

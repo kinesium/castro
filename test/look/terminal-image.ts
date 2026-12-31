@@ -3,13 +3,18 @@
 // and Casterm draw them, since a font's own leave gaps between the lines.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { colorToHex } from "@earendil-works/pi-tui";
 import type xterm from "@xterm/headless";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { repoDir } from "../../build/paths.ts";
+import { readThemes } from "../../src/tui/themes.ts";
+import { mixed } from "../../src/tui/tones.ts";
 
 /** A terminal's colors, as it reports them, and what a pane of it looks like behind the cells. */
 export interface TerminalTheme {
 	name: string;
+	/** The terminal it is, as `TERM_PROGRAM` says. */
+	terminal: string;
 	foreground: string;
 	/** The background the terminal reports, which its panes may only average, as Casterm's gradient does. */
 	background: string;
@@ -18,33 +23,22 @@ export interface TerminalTheme {
 	ansi: string[];
 }
 
-/** Casterm's Dusk, its default. */
-export const DUSK: TerminalTheme = {
-	name: "dusk",
-	foreground: "#e8e0da",
-	background: "#3e3642",
-	pane: ["#4c3d41", "#312f42"],
-	ansi: [
-		...["#343344", "#ff9398", "#90e7b6", "#fcd08b", "#9bbbf5", "#e9a7e3", "#a4dff2", "#e8e0da"],
-		...["#bcaab2", "#ffaaae", "#a8ecc6", "#fcdaa4", "#b1c9f7", "#edbae9", "#b8e6f4", "#ffffff"],
-	],
-};
+/** Casterm in each of the themes that ship, which Castro follows there: behind its text is smoked glass. */
+const IN_CASTERM: TerminalTheme[] = readThemes([]).all.map(({ id, colors, terminal }) => ({
+	name: id,
+	terminal: "casterm",
+	foreground: colorToHex(colors.ink),
+	background: colorToHex(colors["paper-deep"]),
+	pane: [mixed(colors["paper-deep"], colors["paper-3"], 0.55), mixed(colors["paper-deep"], colors["paper-3"], 0.2)].map(
+		colorToHex,
+	) as [string, string],
+	ansi: terminal.map(colorToHex),
+}));
 
-/** Casterm's Day, its light look. */
-export const DAY: TerminalTheme = {
-	name: "day",
-	foreground: "#373547",
-	background: "#fffefa",
-	pane: ["#fffefa", "#fbf8fb"],
-	ansi: [
-		...["#373547", "#c82d40", "#007041", "#a46311", "#3a5ec0", "#a53d9f", "#006d90", "#b2511e"],
-		...["#807e8f", "#a42535", "#005c35", "#86510e", "#304d9d", "#873282", "#005976", "#807e8f"],
-	],
-};
-
-/** Rosé Pine, a dark theme that many terminals have. */
-export const ROSE_PINE: TerminalTheme = {
+/** Another terminal in Rosé Pine, which has a theme of its own until Castro has it wear one. */
+const ROSE_PINE: TerminalTheme = {
 	name: "rose-pine",
+	terminal: "ghostty",
 	foreground: "#e0def4",
 	background: "#191724",
 	pane: ["#191724", "#191724"],
@@ -54,7 +48,7 @@ export const ROSE_PINE: TerminalTheme = {
 	],
 };
 
-export const THEMES: TerminalTheme[] = [DUSK, DAY, ROSE_PINE];
+export const THEMES: TerminalTheme[] = [...IN_CASTERM, ROSE_PINE];
 
 /** One cell as the painter takes it: its text, its column's width, its colors and its attributes. */
 type PaintedCell = [

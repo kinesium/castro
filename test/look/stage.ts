@@ -24,6 +24,8 @@ export interface LookReply {
 }
 
 export interface Scene {
+	/** The terminal it plays in, as `TERM_PROGRAM` says; that of the theme where none is given. */
+	terminal?: string;
 	/** The terminal's columns and rows. */
 	size?: [number, number];
 	replies: LookReply[];
@@ -142,10 +144,17 @@ export class Stage {
 		return this.#terminal.screen();
 	}
 
+	/** The terminal's colors as they are now, which its pane has too once a program changed them. */
+	get #look(): TerminalTheme {
+		const { colors } = this.#terminal;
+		if (!colors || colors.background === this.#theme.background) return this.#theme;
+		return { ...this.#theme, ...colors, pane: [colors.background, colors.background] };
+	}
+
 	/** Takes a picture of the screen, named after the scene, with a name of its own or the next number. */
 	async shot(name = String(++this.#shots)): Promise<void> {
 		const path = join(lookDir, `${this.#name}-${name}.png`);
-		await this.#painter.write(this.#terminal.xterm, this.#theme, path);
+		await this.#painter.write(this.#terminal.xterm, this.#look, path);
 		this.written.push(path);
 	}
 
@@ -161,7 +170,7 @@ export class Stage {
 			if (early > 0) await this.wait(early);
 			await this.#painter.write(
 				this.#terminal.xterm,
-				this.#theme,
+				this.#look,
 				join(folder, `${String(frame).padStart(4, "0")}.png`),
 			);
 		}
@@ -217,13 +226,13 @@ export async function play(
 			env: {
 				...sandbox.env,
 				COLORTERM: "truecolor",
-				TERM_PROGRAM: "casterm",
+				TERM_PROGRAM: scene.terminal ?? theme.terminal,
 				CASTRO_LOOK_SCRIPT: script,
 				CASTRO_LOOK_SPEED: String(scene.speed ?? 220),
 			},
 		},
 	);
-	const named = [name, ...(theme.name === "dusk" ? [] : [theme.name]), ...(size ? [cols] : [])];
+	const named = [name, ...(theme.name === "ember" ? [] : [theme.name]), ...(size ? [cols] : [])];
 	const stage = new Stage(terminal, painter, theme, named.join("-"));
 	try {
 		// In a pane too narrow for how full the context is, the commands stand there.
