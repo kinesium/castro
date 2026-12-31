@@ -95,7 +95,7 @@ describe("a run that holds", () => {
 			agent.write("\x1b");
 			await eventually(() => openSessions(sandbox.home)[0]?.state === "idle", "the run stopping");
 			expect(openSessions(sandbox.home)[0]?.detail).toBe("stopped");
-			expect(agent.screen()).not.toContain("go on now");
+			await eventually(() => !agent.screen().includes("go on now"), "the box without its hold");
 			agent.write("Try again\r");
 			await agent.waitForScreen("Asked again.", 30_000);
 		} finally {
