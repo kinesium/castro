@@ -19,12 +19,19 @@ const answer = (minute: number, more: Partial<Usage>) =>
 	({
 		type: "message",
 		timestamp: at(minute + 1),
-		message: { role: "assistant", timestamp: START + minute * MINUTE, usage: usageOf(more) },
+		message: {
+			role: "assistant",
+			provider: "anthropic",
+			model: "claude-opus-5-6",
+			timestamp: START + minute * MINUTE,
+			usage: usageOf(more),
+		},
 	}) as unknown as SessionEntry;
 const warmed = (minute: number, note?: string, total = 0) =>
 	({
 		type: "usage",
 		kind: "cache_warm",
+		provider: "anthropic",
 		timestamp: at(minute),
 		note,
 		usage: usageOf({ cacheRead: 9 }, total),
@@ -39,6 +46,12 @@ describe("what the provider still has of a session", () => {
 		// To ask for the long one with the very same request reads the short one, and moves nothing.
 		expect(cachedOf([short, warmed(4, "frozen")], model)).toEqual({ until: until(9), isLong: false });
 		expect(cachedOf([short, long, warmed(50, "frozen")], model)).toEqual({ until: until(110), isLong: true });
+	});
+
+	it("is nothing for another model or another account than the one that answered last", () => {
+		const entries = [answer(0, { cacheWrite: 100 }), warmed(1)];
+		expect(cachedOf(entries, { ...model, id: "claude-haiku-5" })).toBeUndefined();
+		expect(cachedOf(entries, { ...model, provider: "anthropic-2" })).toBeUndefined();
 	});
 
 	it("is not what a request that failed says, and nothing where none was sent or the model has no cache", () => {

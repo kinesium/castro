@@ -17,6 +17,7 @@ import {
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { log } from "../log.ts";
 import { accountNameOf } from "./accounts/known-accounts.ts";
+import { setForThisProcess } from "./environment.ts";
 import type { LastSent } from "./prompt-cache.ts";
 import { limitsModel, sessionModel } from "./routed-model.ts";
 import { FREEZE_STATUS } from "./statuses.ts";
@@ -48,15 +49,18 @@ export interface Cached {
 }
 
 /**
- * What the provider still has of a session, as its entries tell: from the last request that used its cache on, for as
- * long as the one lasts that was written last, since one that only reads it leaves it where it is.
+ * What a model's provider still has of a session, as its entries tell: from the last request that used its cache on, for
+ * as long as the one lasts that was written last, since one that only reads it leaves it where it is. Another model's
+ * cache, as before you moved the session to another account, is none for it.
  */
 export function cachedOf(entries: readonly SessionEntry[], model: Model<Api>): Cached | undefined {
 	let used: number | undefined;
 	for (const entry of entries.toReversed()) {
 		const message = entry.type === "message" && entry.message.role === "assistant" ? entry.message : undefined;
-		const usage = message?.usage ?? (entry.type === "usage" && entry.kind === "cache_warm" ? entry.usage : undefined);
+		const warmed = entry.type === "usage" && entry.kind === "cache_warm" ? entry : undefined;
+		const usage = message?.usage ?? warmed?.usage;
 		if (!usage || usage.cacheRead + usage.cacheWrite === 0) continue;
+		if ((message ?? warmed)?.provider !== model.provider || (message && message.model !== model.id)) return undefined;
 		// It lasts from the request on, which an answer is a while after.
 		used ??= message?.timestamp ?? Date.parse(entry.timestamp);
 		if (usage.cacheWrite === 0) continue;
@@ -133,9 +137,7 @@ export function frozenSessions(pi: ExtensionAPI, lastSent: LastSent): void {
 
 	const turn = (on: boolean) => {
 		frozen = on;
-		if (on) process.env[RETENTION] = "long";
-		else if (yours === undefined) delete process.env[RETENTION];
-		else process.env[RETENTION] = yours;
+		setForThisProcess(RETENTION, on ? "long" : yours);
 	};
 
 	/** Waits until the cache is to be read again, or moved, or says that there is none to keep. */
@@ -161,8 +163,10 @@ export function frozenSessions(pi: ExtensionAPI, lastSent: LastSent): void {
 
 	/** Sends the last request again, for a single token, up to the time after which that is no use. */
 	const send = async (ctx: ExtensionContext, model: Model<Api>, last: number): Promise<void> => {
+		// A run keeps the cache itself, and as it ends the waiting begins anew.
+		if (!ctx.isIdle()) return;
 		// The Mac may have slept past it, and to write the whole cache again is not worth it while nobody waits for it.
-		if (Date.now() > last || !ctx.isIdle()) return keep();
+		if (Date.now() > last) return keep();
 		const own = new AbortController();
 		reading = own;
 		try {
