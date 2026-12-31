@@ -22,6 +22,7 @@ import { restartCommands } from "./restart.ts";
 import { reviewInterface } from "./review.ts";
 import { secondWriter } from "./second-writer.ts";
 import { sessionsCommand } from "./sessions-command.ts";
+import { sideQuestions } from "./side-question.ts";
 import { tasksInterface } from "./tasks.ts";
 import { usageCommand } from "./usage-command.ts";
 import { trackUsage } from "./usage-tracking.ts";
@@ -44,6 +45,7 @@ export function castroExtension(pi: ExtensionAPI): void {
 	castroLook(pi);
 	sessionsCommand(pi);
 	usageCommand(pi);
+	sideQuestions(pi);
 	restartCommands(pi);
 	backgroundInterface(pi);
 	agentAndEditor(pi);

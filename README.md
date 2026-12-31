@@ -56,6 +56,7 @@ An agent already open says when another version becomes current; `/restart` star
 
 **At hand**
 
+- `/btw` asks the agent something beside its work, also while it works, and neither the question nor the answer enters the session.
 - Long commands run in the background, which Down in the empty message box shows and Ctrl+Option+B moves a running command to.
 - In Casterm, the agent finds definitions, usages and errors with the editor's language servers, your messages say where you are in the editor, which Ctrl+Option+Shift+U turns off for a session, and a click with Cmd on a file it names opens it there.
 - Castro draws the whole of the agent's screen in the terminal's own colors; `motion = false` under `[look]` in `~/.castro/config.toml` keeps it still.

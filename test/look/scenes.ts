@@ -455,6 +455,28 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot("finish");
 		},
 	},
+	// A question beside the conversation, while the agent works on.
+	aside: {
+		replies: [
+			{ text: "I'll run the tests first.", calls: [["bash", { command: "npm test && sleep 6" }]] },
+			{
+				text: "Because the limit counts by the **clock's minute** today, so two bursts across a boundary both pass. A sliding window asks how many calls the *last 60 seconds* had, whatever the clock says.\n\nThe change is small, since `seen` in `src/limit.ts` has the time of each call already.",
+				waitMs: 1200,
+			},
+			{ text: "The tests pass as they are." },
+		],
+		play: async (stage) => {
+			await stage.send("The limit counts calls by the clock. Let the minute slide.");
+			await stage.until("npm test", 20_000);
+			await stage.wait(600);
+			await stage.send("/btw Why does it have to slide at all?");
+			await stage.wait(900);
+			await stage.shot("asked");
+			await stage.until("each call already", 20_000);
+			await stage.wait(400);
+			await stage.shot("answered");
+		},
+	},
 	// Choosing how agents work, with a task and a lesson that Castro kept itself before.
 	kalfa: {
 		replies: [],

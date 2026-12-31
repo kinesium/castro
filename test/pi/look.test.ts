@@ -220,6 +220,37 @@ describe("the agent's terminal UI", () => {
 		}
 	});
 
+	test("answers a question beside the conversation while the agent works, and keeps nothing of it", async ({
+		sandbox,
+	}) => {
+		const model = scriptedModel(sandbox, [
+			{ text: "Running it.", toolCalls: [{ name: "bash", arguments: { command: "sleep 6; echo ran" } }] },
+			{ tellsContext: true },
+			{ text: "It is a **sliding** window." },
+			{ text: "Done with it." },
+		]);
+		const agent = sandbox.startTerminal([...model.args], { env: model.env });
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			agent.write("Go\r");
+			await agent.waitForScreen("sleep 6; echo ran", 30_000);
+			agent.write("/btw Which window?\r");
+			await agent.waitForScreen(/─ stays out of the conversation ─/);
+			// It has the conversation without the call that still runs, and then the question.
+			await agent.waitForScreen("It was sent system, user, user: ");
+			agent.write("And in a word?\r");
+			await agent.waitForScreen("It is a sliding window.");
+			agent.write("\x1b");
+			await agent.waitForScreen("Done with it.", 30_000);
+			const kept = entries(sandbox);
+			expect(JSON.stringify(kept)).not.toContain("Which window");
+			expect(JSON.stringify(kept)).not.toContain("sliding");
+			expect(kept.filter((entry) => (entry as { kind?: string }).kind === "side question")).toHaveLength(2);
+		} finally {
+			agent.dispose();
+		}
+	});
+
 	test("tells the agent to choose itself where nobody can answer", async ({ sandbox }) => {
 		const ask = { questions: [{ name: "A", question: "Which?", options: [{ label: "One" }, { label: "Two" }] }] };
 		const model = scriptedModel(sandbox, [{ toolCalls: [{ name: "ask", arguments: ask }] }, { text: "One." }]);
