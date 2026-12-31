@@ -78,6 +78,11 @@ The agent working, from when it starts until it stops and waits, whether one of 
 Castro takes a checkpoint at each end of it.
 _Avoid_: pi's turn (one request to the model)
 
+**Hold**:
+A run that stopped for something that passes, its account's limit, a lost connection or a failing provider, and goes on by itself in the same turn once that is over.
+Nothing is asked of you meanwhile, and the session still counts as working.
+_Avoid_: pause, waiting (that is for you), retry (pi's own few tries, which come first)
+
 **Task**:
 One piece of work with a goal and an end, such as a ticket, a feature, a bugfix or an investigation, which kalfa keeps, across any number of sessions and in any harness.
 Its steps, decisions, questions and key files say where it stands.
@@ -108,7 +113,7 @@ _Avoid_: summary, session description
 
 **Handoff**:
 The note a session leaves for the continued session that carries on its work, which kalfa keeps with the task too.
-A session hands off on its own when its context grows past the handoff threshold, when its prompt cache is about to expire while you are away, or when an account switch happens with a large context, and on request.
+A session hands off on its own when its context grows past the handoff threshold, when its prompt cache is about to expire while you are away, or with a large context when its account is close to a limit, after a hold or as it moves to another account, and on request.
 _Avoid_: compaction, summary
 
 **Frozen session**:
@@ -150,7 +155,8 @@ A provider's allowance for an account over a period, such as Claude's 5-hour and
 _Avoid_: quota, rate limit
 
 **Limit prompt**:
-The `/model` picker Castro opens when the session's account hits a limit, headed by what ran out and when it resets, whose pick carries the work on with another model or account.
+The `/model` picker Castro opens where a limit stops the session for good, as credit that ran out does, headed by what ran out, whose pick carries the work on with another model or account.
+A limit that resets is a hold instead, during which `/model` opens the same picker.
 _Avoid_: fallback, auto-switch
 
 ### Agents

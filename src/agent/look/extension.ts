@@ -18,6 +18,7 @@ import { MOVE_TO_BACKGROUND, TOGGLE_ASK, TOGGLE_UNFOCUSED } from "../agent-keys.
 import { editorHasFocus } from "../agent-tui.ts";
 import { backgroundCommands } from "../background-tools.ts";
 import { Elsewhere } from "../elsewhere.ts";
+import { currentHold, goOnNow, onHoldChange } from "../hold.ts";
 import { onRecentSessions } from "../memory.ts";
 import { currentOpenSession, onOpenSessionChange } from "../open-session.ts";
 import { isOwnOverlay } from "../own-overlays.ts";
@@ -41,11 +42,15 @@ interface KeptTurn extends TurnEnd {
 	thoughts?: KeptThoughts;
 }
 
-/** The turn that goes on: when it started, what it did so far, and how long it waited for you. */
+/** What a turn waits for, which is no work of its own. */
+type WaitsFor = "you" | "hold";
+
+/** The turn that goes on: when it started, what it did so far, and how long it waited. */
 class Turn {
 	readonly #started = Date.now();
 	#waited = 0;
 	#waiting: number | undefined;
+	readonly #waitsFor = new Set<WaitsFor>();
 	steps = 0;
 	added = 0;
 	removed = 0;
@@ -58,8 +63,10 @@ class Turn {
 		return now - this.#started - this.#waited - (this.#waiting === undefined ? 0 : now - this.#waiting);
 	}
 
-	waits(isWaiting: boolean): void {
-		if (isWaiting) this.#waiting ??= Date.now();
+	waits(what: WaitsFor, isWaiting: boolean): void {
+		if (isWaiting) this.#waitsFor.add(what);
+		else this.#waitsFor.delete(what);
+		if (this.#waitsFor.size > 0) this.#waiting ??= Date.now();
 		else if (this.#waiting !== undefined) {
 			this.#waited += Date.now() - this.#waiting;
 			this.#waiting = undefined;
@@ -174,6 +181,12 @@ function landingKeys(look: Look, data: string): boolean {
 	return true;
 }
 
+/** Has a run that holds go on now as you press Enter in the empty message box, which has no other use for it. */
+function holdKeys(look: Look, data: string): boolean {
+	if (!look.hold || look.isWriting || !editorHasFocus() || !matchesKey(data, "enter")) return false;
+	return goOnNow();
+}
+
 /** Makes a task the session's, and has the agent carry on with it. */
 async function carryOn(look: Look, name: string, message: string): Promise<void> {
 	try {
@@ -249,6 +262,11 @@ export function castroLook(pi: ExtensionAPI): void {
 				showTasks();
 			}),
 			onTasksKnown(showTasks),
+			onHoldChange(() => {
+				look.hold = currentHold();
+				turn?.waits("hold", look.hold !== undefined);
+				render();
+			}),
 			backgroundCommands().onChange(render),
 			onLimitWindowsChange(planned),
 			onRecentSessions((sessions) => {
@@ -262,7 +280,7 @@ export function castroLook(pi: ExtensionAPI): void {
 			askAboutPictures(look.screen, (listen) => ctx.ui.onTerminalInput(listen)),
 			ctx.ui.onTerminalInput((data) => {
 				look.motion.touch();
-				return landingKeys(look, data) ? { consume: true } : undefined;
+				return landingKeys(look, data) || holdKeys(look, data) ? { consume: true } : undefined;
 			}),
 		];
 	});
@@ -306,7 +324,7 @@ export function castroLook(pi: ExtensionAPI): void {
 	});
 	const waits = (kind: string, isWaiting: boolean) => {
 		if (isOwnOverlay(kind)) return;
-		turn?.waits(isWaiting);
+		turn?.waits("you", isWaiting);
 		const look = currentLook();
 		if (look) look.isWaiting = isWaiting;
 	};

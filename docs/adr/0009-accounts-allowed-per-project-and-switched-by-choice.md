@@ -3,7 +3,7 @@
 Each project, or a folder of projects, has an account list: the accounts it may use, in order of preference.
 A folder without a list of its own uses the default account list, so an account reaches only the folders whose list names it, or every folder without one when the default list does.
 Some accounts belong to an employer, so work code must only reach accounts listed for work projects, and personal code must not use up a team's quota.
-When the current account hits a limit, Castro asks which listed account to continue on, including other accounts at the same provider, or whether to wait for the reset; it never switches on its own.
+When the current account hits a limit, Castro waits for the reset and goes on then ([ADR-0033](0033-a-run-holds-for-what-passes.md)), or meanwhile on the listed account you choose, including others at the same provider; it never switches on its own.
 
 ## Considered Options
 

@@ -20,6 +20,7 @@ import {
 	type TuiMouseEvent,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { HOLD_ENTRY } from "../../runs/hold.ts";
 import { mark, type Row, raw, row } from "../../tui/ink.ts";
 import { AskPart } from "./ask-part.ts";
 import { Noted } from "./noted.ts";
@@ -174,6 +175,19 @@ export class Page {
 		return undefined;
 	}
 
+	/** Whether the answer at an index failed and was asked for again since, in the same turn. */
+	#isTriedAgain(index: number): boolean {
+		const { children } = this.#chat;
+		if (dataOf.assistant(children[index] as AssistantMessageComponent).lastMessage?.stopReason !== "error")
+			return false;
+		for (let at = index + 1; at < children.length; at++) {
+			const child = children[at] as Component;
+			if (child instanceof AssistantMessageComponent) return true;
+			if (child instanceof UserMessageComponent || dataOf.entry(child)?.entry.customType === TURN_ENTRY) return false;
+		}
+		return false;
+	}
+
 	/** Lines of a component Castro does not draw, without the air around it and moved in to where words begin. */
 	#drawnByItself(child: Component, width: number): Foreign {
 		const source = child.render(Math.max(1, width - INDENT));
@@ -202,6 +216,7 @@ export class Page {
 		let isUnderHeadline = false;
 		let isAfterKnown = true;
 		let hasAir = true;
+		let failedBefore = 0;
 		const { children } = this.#chat;
 		for (const [index, child] of children.entries()) {
 			// pi's rules around what a command of its own shows say no more than the air there does.
@@ -214,6 +229,10 @@ export class Page {
 			if (part instanceof AssistantPart) {
 				const next = children.slice(index + 1, index + 4).map((each) => dataOf.entry(each)?.entry.customType);
 				part.isStopTold = next.includes(TURN_ENTRY);
+				const isTriedAgain = this.#isTriedAgain(index);
+				part.isFailureTold = isTriedAgain || next[0] === HOLD_ENTRY;
+				part.failedBefore = failedBefore;
+				failedBefore = isTriedAgain ? failedBefore + 1 : 0;
 			}
 			const drawn = part?.draw(view);
 			const foreign = part ? undefined : this.#drawnByItself(child, width);

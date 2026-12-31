@@ -10,13 +10,14 @@ import {
 	type ExtensionContext,
 	parseArgs,
 } from "@earendil-works/pi-coding-agent";
-import { keepPaneForRestart } from "../casterm/reporting.ts";
 import { thisBuild } from "../cli/version.ts";
 import { log } from "../log.ts";
 import { type InstallLayout, installLayout, readCurrent } from "../setup/install-layout.ts";
 import { installedVersionOfThisProcess } from "../setup/running.ts";
 import { backgroundCommands } from "./background-tools.ts";
 import { startingEnvironment } from "./environment.ts";
+import { currentHold } from "./hold.ts";
+import { endsToRestart } from "./stopping.ts";
 
 /** Clears the screen and its scrollback, as pi does when it shows another session. */
 const CLEAR_SCREEN = "\x1b[2J\x1b[H\x1b[3J";
@@ -180,7 +181,7 @@ function becomeAtExit(execve: Execve, program: Program, env: NodeJS.ProcessEnv):
 	};
 }
 
-/** What restarting stops, as quitting does, if anything. */
+/** What restarting stops, as quitting does, if anything; a run that holds is taken up again. */
 function whatStops(working: boolean, background: number): string | undefined {
 	const stopped: string[] = [];
 	if (working) stopped.push("the agent's run");
@@ -209,12 +210,9 @@ async function restart(ctx: ExtensionCommandContext, newSession: boolean): Promi
 		);
 		return;
 	}
-	const stops = whatStops(!ctx.isIdle(), backgroundCommands().running());
+	const works = !ctx.isIdle() && (newSession || currentHold() === undefined);
+	const stops = whatStops(works, backgroundCommands().running());
 	if (stops && !(await ctx.ui.confirm("Restart Castro?", stops))) return;
-	if (!ctx.isIdle()) {
-		ctx.abort();
-		await ctx.waitForIdle();
-	}
 
 	const session = newSession ? undefined : ctx.sessionManager.getSessionFile();
 	const from = thisProcess();
@@ -233,7 +231,15 @@ async function restart(ctx: ExtensionCommandContext, newSession: boolean): Promi
 			: `restarting on ${version}, continuing ${ctx.sessionManager.getSessionId()}`,
 	);
 	restarting = true;
-	keepPaneForRestart();
+	const stopRun = async () => {
+		if (ctx.isIdle()) return;
+		ctx.abort();
+		await ctx.waitForIdle();
+	};
+	// Leaving the session for a new one, a run that holds ends for good.
+	if (newSession) await stopRun();
+	endsToRestart();
+	await stopRun();
 	becomeAtExit(execve, program, restartEnvironment(startingEnvironment(), piArgs));
 	ctx.shutdown();
 }

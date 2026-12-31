@@ -1,6 +1,7 @@
 # Handoffs renew the context; compaction is only a safety net
 
 Partly superseded by [ADR-0031](0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md): the task is kalfa's, which keeps the handoff with it, and compaction's summary is built from kalfa's record of it.
+[ADR-0033](0033-a-run-holds-for-what-passes.md) adds the one handoff that comes in the middle of a run, as its account is close to a limit or the run held.
 
 When a session's context grows past the handoff threshold, Castro hands off at the end of the turn: it updates the task state, writes a handoff, and carries on in a continued session in the same pane, which starts from the handoff and the last exchange.
 pi's in-place compaction remains only as a safety net for a single run that overflows before its turn ends, and it builds its summary from the task state rather than writing a generic one.
