@@ -6,7 +6,7 @@ import { bar, ramp } from "../../tui/light.ts";
 import { resetText } from "../../tui/times.ts";
 import { fuel } from "../../tui/tones.ts";
 import { elapsedShare, type LimitWindow } from "../../usage/limit-windows.ts";
-import { ASK_STATUS, EDITOR_STATUS } from "../statuses.ts";
+import { ASK_STATUS, EDITOR_STATUS, FREEZE_STATUS } from "../statuses.ts";
 import type { Look } from "./look.ts";
 
 const BAR = 8;
@@ -33,12 +33,14 @@ export function footRows(look: Look, facts: FootFacts, wide: number): Row[] {
 	};
 	const asks = own(ASK_STATUS);
 	const editor = own(EDITOR_STATUS);
+	const frozen = own(FREEZE_STATUS);
 	const branch = footerDataProvider.getGitBranch();
 	const air = mark("  ");
 	const left: Piece[] = [
 		{ line: [air, run(facts.place, tones.muted)], rank: 0 },
 		...(branch ? [{ line: [air, run(branch, tones.faint)], rank: 3 }] : []),
 		...(asks ? [{ line: [air, run(asks, tones.asks)], rank: 1 }] : []),
+		...(frozen ? [{ line: [air, run(frozen, tones.link)], rank: 1 }] : []),
 		...(editor ? [{ line: [air, run(editor, editor === "unfocused" ? tones.asks : tones.faint)], rank: 5 }] : []),
 	];
 

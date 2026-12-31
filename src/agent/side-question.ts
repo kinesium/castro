@@ -3,17 +3,11 @@
 // very messages and tools the session sent last, which the provider still has in its cache, so it costs little more
 // than its answer.
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import {
-	convertToLlm,
-	type ExtensionAPI,
-	type ExtensionCommandContext,
-	getMarkdownTheme,
-} from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionCommandContext, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { SideView } from "../tui/side-view.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
+import type { LastSent } from "./prompt-cache.ts";
 import { limitsModel, sessionModel } from "./routed-model.ts";
-
-type SessionMessage = Parameters<typeof convertToLlm>[0][number];
 
 const asking = (question: string): string => `<side-question>
 ${question}
@@ -21,40 +15,10 @@ ${question}
 
 The user asks this beside your work. Neither the question nor your answer stays in the conversation, and the work goes on as if it had not been asked. Answer from what you know already, in a few sentences unless it needs more. You cannot use tools here: where the answer needs one, say what you would look up.`;
 
-/** A conversation without the step that goes on: the model's last calls, while one of them has no result yet, as while a
- * tool runs. What broke off before is left out by pi as it sends the rest. */
-export function settled(messages: readonly Message[]): Message[] {
-	const last = messages.findLastIndex(({ role }) => role === "assistant");
-	const answer = messages[last];
-	if (answer?.role !== "assistant" || answer.stopReason === "error" || answer.stopReason === "aborted")
-		return [...messages];
-	const results = messages.slice(last).flatMap((each) => (each.role === "toolResult" ? [each.toolCallId] : []));
-	const isOpen = answer.content.some((part) => part.type === "toolCall" && !results.includes(part.id));
-	return isOpen ? messages.slice(0, last) : [...messages];
-}
-
 const textOf = ({ content }: AssistantMessage): string =>
 	content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 
-export function sideQuestions(pi: ExtensionAPI): void {
-	/** What the session sent last, with its prompt and tools, and what came since. */
-	let sent: SessionMessage[] = [];
-	let since: SessionMessage[] = [];
-
-	pi.on("session_start", () => {
-		[sent, since] = [[], []];
-	});
-	pi.on("context_with_system", (event) => {
-		[sent, since] = [[...event.messages], []];
-	});
-	pi.on("message_end", (event) => {
-		since.push(event.message);
-	});
-
-	/** The conversation as the provider has it, or as the session's file does where nothing was sent since it opened. */
-	const conversation = (ctx: ExtensionCommandContext): Message[] =>
-		settled(convertToLlm(sent.length > 0 ? [...sent, ...since] : ctx.sessionManager.buildSessionProjection().messages));
-
+export function sideQuestions(pi: ExtensionAPI, lastSent: LastSent): void {
 	/** Asks what the last of the questions is, after the ones before it with their answers. */
 	const ask = async (
 		ctx: ExtensionCommandContext,
@@ -74,7 +38,7 @@ export function sideQuestions(pi: ExtensionAPI): void {
 		]);
 		const stream = ctx.modelRegistry.streamSimple(
 			model,
-			{ messages: [...conversation(ctx), ...beside] },
+			{ messages: [...lastSent.conversation(ctx), ...beside] },
 			{
 				signal,
 				sessionId: ctx.sessionManager.getSessionId(),

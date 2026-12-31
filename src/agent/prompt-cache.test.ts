@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { settled } from "./side-question.ts";
+import { asked, settled } from "./prompt-cache.ts";
 
 const user = (text: string): Message => ({ role: "user", content: [{ type: "text", text }], timestamp: 1 });
 const model = (more: Partial<AssistantMessage>, ...calls: string[]) =>
@@ -27,5 +27,14 @@ describe("what a side question is asked after", () => {
 		const all = [user("Go"), model({ stopReason: "aborted" }, "a"), user("Again"), model({}, "b"), result("b")];
 		expect(settled(all)).toEqual(all);
 		expect(settled([user("Go"), model({ stopReason: "error" })])).toHaveLength(2);
+	});
+});
+
+describe("what the last request was, as the session's file tells", () => {
+	it("is the conversation without the model's answer to it", () => {
+		const before = [user("Go"), model({}, "a"), result("a")];
+		expect(asked([...before, model({})])).toEqual(before);
+		expect(asked(before)).toEqual(before);
+		expect(asked([model({})])).toEqual([]);
 	});
 });

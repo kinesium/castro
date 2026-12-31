@@ -56,6 +56,7 @@ import { accountNameOf } from "./accounts/known-accounts.ts";
 import { setModelOnceKnown } from "./accounts/set-model.ts";
 import { backgroundCommands } from "./background-tools.ts";
 import { carriedSwitches } from "./carried-switches.ts";
+import { isFrozen } from "./freeze.ts";
 import { kalfaSession } from "./kalfa.ts";
 import { Noted } from "./look/noted.ts";
 import { limitsModel, type Model } from "./routed-model.ts";
@@ -196,8 +197,12 @@ function ended(ctx?: ExtensionContext): void {
 
 /** The threshold the message box measures the context against, while handoffs are automatic. */
 export function handoffLimit(contextWindow: number | undefined): number | undefined {
-	const { automatic, threshold } = shared.settings.handoff;
-	return automatic ? effectiveThreshold(threshold, contextWindow) : undefined;
+	return handsOffByItself() ? effectiveThreshold(shared.settings.handoff.threshold, contextWindow) : undefined;
+}
+
+/** Whether Castro hands off without being asked, which it never does while the session is frozen. */
+function handsOffByItself(): boolean {
+	return shared.settings.handoff.automatic && !isFrozen();
 }
 
 function readTheSettings(ctx: ExtensionContext): void {
@@ -289,9 +294,9 @@ export function handOffInRun(reason: "near-limit" | "held" | "limit", limit: Lim
  * renewing before the prompt cache a switch loses, as before an idle session's cache expires.
  */
 export function switchHandsOff(ctx: ExtensionContext): boolean {
-	const { automatic, threshold, idleThreshold } = shared.settings.handoff;
+	const { threshold, idleThreshold } = shared.settings.handoff;
 	const usage = ctx.getContextUsage();
-	if (!automatic || ctx.mode !== "tui" || !usage || usage.tokens === null) return false;
+	if (!handsOffByItself() || ctx.mode !== "tui" || !usage || usage.tokens === null) return false;
 	return worthRenewing({
 		tokens: usage.tokens,
 		idleThreshold,
@@ -322,7 +327,7 @@ function armIdle(ctx: ExtensionContext): void {
 	disarmIdle();
 	const { requestAt } = shared.idle;
 	const model = limitsModel(ctx);
-	if (!shared.settings.handoff.automatic || ctx.mode !== "tui" || requestAt === undefined || !model) return;
+	if (!handsOffByItself() || ctx.mode !== "tui" || requestAt === undefined || !model) return;
 	// pi asks for the cache's retention only through PI_CACHE_RETENTION, which pi-ai reads itself.
 	const ttl = getPromptCacheTtlMs(model, undefined);
 	if (ttl === undefined) return;
@@ -339,7 +344,8 @@ function idleExpiring(): void {
 	const { expiry, settledAt } = shared.idle;
 	const now = Date.now();
 	const usage = ctx?.getContextUsage();
-	if (!ctx || expiry === undefined || settledAt === undefined || !usage || usage.tokens === null) return;
+	if (!ctx || !handsOffByItself() || expiry === undefined || settledAt === undefined) return;
+	if (!usage || usage.tokens === null) return;
 	const { idleThreshold, threshold } = shared.settings.handoff;
 	const due = idleHandoffDue({
 		now,

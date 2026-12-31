@@ -31,6 +31,7 @@ An agent already open says when another version becomes current; `/restart` star
 - A session hands off to a continued session in the same pane as a run ends past 300k tokens, and before an idle session's prompt cache expires, carrying over its task, its handoff and your last exchange; `/handoff` hands off at once.
 - A run that hits its account's limit, or loses its connection, holds and goes on by itself once that is over, from where it stopped; close to a limit it hands off first, so what goes on after the reset is small.
   The Mac stays awake for it, and `[runs]` in `~/.castro/config.toml` turns any of it off.
+- `/freeze` keeps a session you come back to all day as it is: it hands off nothing by itself, and its prompt cache stays warm, for a price it tells you first.
 - A new session starts with a briefing: what the project's latest sessions did.
 - The agent searches what earlier sessions said and ran when something seems known but is not in its context; `/history` searches as you type and resumes a session, and `castro history <words>` prints the matches in any shell.
 
