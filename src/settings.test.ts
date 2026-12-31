@@ -55,6 +55,10 @@ describe("Castro's settings", () => {
 
 	it("take whether things move, under [look]", () => {
 		expect(parseSettings("[look]\nmotion = false\n").settings.look).toEqual({ motion: false });
+		expect(parseSettings('[look]\ntheme = "plum"\n').settings.look).toEqual({ theme: "plum", motion: true });
+		expect(parseSettings("[look]\ntheme = 3\n").problems).toEqual([
+			"look.theme should be the name of a theme; it keeps its default",
+		]);
 		expect(parseSettings('[look]\nmotion = "no"\n').problems).toEqual([
 			"look.motion should be true or false; it keeps its default",
 		]);

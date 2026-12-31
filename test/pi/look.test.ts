@@ -1,10 +1,12 @@
 // The terminal UI Castro draws over pi's (ADR-0028), in the built castro: a session from its landing through a turn, as
 // it is seen while it goes on, opened, and again once the session is resumed; and the form the agent asks you in.
-import { globSync, readFileSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonObject } from "@earendil-works/pi-ai";
+import { parseColor } from "@earendil-works/pi-tui";
 import { describe, expect } from "vitest";
 import { openSessions } from "../../src/sessions/open-sessions.ts";
+import { contrast } from "../../src/tui/tones.ts";
 import { plainPng } from "../support/png.ts";
 import { AGENT_READY, type CastroSandbox, STARTUP_MS } from "../support/sandbox.ts";
 import type { TerminalSession } from "../support/terminal.ts";
@@ -215,6 +217,77 @@ describe("the agent's terminal UI", () => {
 			agent.write("\x1b");
 			await agent.waitForScreen(/─ stopped · /, 30_000);
 			await agent.waitForScreen(/● Asked {2}Name {2}The user left the questions without an answer/);
+		} finally {
+			agent.dispose();
+		}
+	});
+
+	test("has the terminal wear the theme you choose, and leaves what stays in it in its own colors", async ({
+		sandbox,
+	}) => {
+		const step = { name: "bash", arguments: { command: "echo harbor" } };
+		const model = scriptedModel(sandbox, [{ toolCalls: [step] }, { text: "All of it is done." }]);
+		const own = { foreground: "#373547", background: "#ffffff", ansi: Array.from({ length: 16 }, () => "#3a5ec0") };
+		const env = { ...model.env, TERM_PROGRAM: "ghostty" };
+		const agent = sandbox.startTerminal([...model.args], { env, colors: own });
+		const ground = () => expect.poll(() => agent.colors?.background, { timeout: 10_000 });
+		const [EMBER, DEEP_WATER, PLUM] = ["#150c09", "#060f19", "#120a18"];
+		/** How well the words can be told from a ground, where they stand in the terminal. */
+		const read = (words: string, on: string) => {
+			const { active } = agent.xterm.buffer;
+			for (let row = active.length - 1; row >= 0; row--) {
+				const line = active.getLine(row);
+				const column = line?.translateToString().indexOf(words) ?? -1;
+				const cell = column < 0 ? undefined : line?.getCell(column);
+				if (cell) return contrast(parseColor(`#${cell.getFgColor().toString(16).padStart(6, "0")}`), parseColor(on));
+			}
+			return 0;
+		};
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			expect(agent.colors).toMatchObject({ foreground: "#f9f4f2", background: EMBER });
+			agent.write("Go\r");
+			await agent.waitForScreen("All of it is done.", 30_000);
+			expect(read("harbor", EMBER)).toBeGreaterThan(4.5);
+
+			// It wears each theme you go to, and the one it had where you keep none.
+			agent.write("/look\r");
+			await agent.waitForScreen(/❯ Ember .* as it was/);
+			agent.write("\x1b[B");
+			await ground().toBe(DEEP_WATER);
+			agent.write("\x1b");
+			await ground().toBe(EMBER);
+			agent.write("/look plum\r");
+			await ground().toBe(PLUM);
+			expect(readFileSync(join(sandbox.home, ".castro", "config.toml"), "utf8")).toMatch(/^theme = "plum"$/m);
+
+			// The one that restarts goes on in it, and knows what it was before.
+			const [first] = openSessions(sandbox.home);
+			agent.write("/restart\r");
+			await expect.poll(() => openSessions(sandbox.home)[0]?.started, { timeout: 30_000 }).not.toBe(first?.started);
+			await agent.waitForScreen("All of it is done.", 30_000);
+			expect(agent.colors?.background).toBe(PLUM);
+			agent.write(CTRL_D);
+			expect((await agent.exited).exitCode).toBe(0);
+			expect(agent.colors).toEqual(own);
+			expect(read("harbor", own.background)).toBeGreaterThan(4.5);
+		} finally {
+			agent.dispose();
+		}
+	});
+
+	test("leaves the terminal its colors where you chose a theme of pi's", async ({ sandbox }) => {
+		const model = scriptedModel(sandbox, []);
+		const own = { foreground: "#373547", background: "#ffffff", ansi: Array.from({ length: 16 }, () => "#3a5ec0") };
+		mkdirSync(sandbox.agentDir, { recursive: true });
+		writeFileSync(join(sandbox.agentDir, "settings.json"), JSON.stringify({ theme: "light" }));
+		const env = { ...model.env, TERM_PROGRAM: "ghostty" };
+		const agent = sandbox.startTerminal([...model.args], { env, colors: own });
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			expect(agent.colors).toEqual(own);
+			agent.write("/look\r");
+			await agent.waitForScreen("You chose pi's theme light");
 		} finally {
 			agent.dispose();
 		}

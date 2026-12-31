@@ -2,9 +2,10 @@
 // wakes what is written on its way, goes along under the word Castro and is at home in its O. From there it goes where
 // you look: to the pointer, to a task you go to, and down into the box as soon as you write.
 import type { Color, TuiMouseEvent } from "@earendil-works/pi-tui";
+import { sparksIn, underWater } from "../../tui/air.ts";
 import { cut, filled, Joined, type Line, mark, type Row, row, run, width, wrapped } from "../../tui/ink.ts";
 import { isInO, Lamp, Light, lit, middle, type Place, type Word, wayThrough, wordFor } from "../../tui/lamp.ts";
-import { inLight } from "../../tui/light.ts";
+import { inLight, ramp } from "../../tui/light.ts";
 import { breath, type Motion } from "../../tui/motion.ts";
 import { mixed, type Paint, type Tones } from "../../tui/tones.ts";
 import type { MouseAnswer } from "./pi-screen.ts";
@@ -328,11 +329,17 @@ export class Landing {
 		const rows: Row[] = [];
 		const reach = DOTS.reach + Math.max(0, view.width - 110) / 8;
 		const light = word && this.#lightOf(place, word, { x: LEFT, y: top * 2 });
+		// Behind it all the air moves for as long as the lamp breathes, and comes and goes with that.
+		const moving = Math.min(1, (now - scene.home) / 1800, (AWAKE - quiet) / 3000);
+		const sparks = tones.air === "embers" && breathes ? sparksIn(view.width, above, now) : undefined;
+		const burning = ramp(tones.ground, mixed(tones.asks, tones.failed, 0.35));
+		const isWet = tones.air === "water" && breathes;
 		const lampAt = { column: Math.floor(place.x), line: Math.floor(place.y / 2) };
 		// In the O, also on its way in or out, the lamp is the light of the ring, and nothing shows in the hole.
 		const isInside = isHome || (word !== undefined && isInO(word, lampAt.column - LEFT, lampAt.line - top));
 		for (let line = from; line < Math.min(above, room.lines); line++) {
 			const joined = new Joined();
+			const risen = new Map(sparks?.get(line)?.map((spark) => [spark.column, spark]));
 			for (let column = 0; column < view.width; column++) {
 				const glyph = word?.art[line - top]?.[column - LEFT];
 				const spot = middle(column, line);
@@ -349,11 +356,16 @@ export class Landing {
 					joined.add("◆", mixed(tones.ground, tones.lamp, power), { mark: true });
 					continue;
 				}
+				const spark = risen.get(column);
+				if (spark && spark.light > 0.08) {
+					joined.add(spark.sign, burning(spark.light * power * moving), { mark: true });
+					continue;
+				}
 				const inRing = word !== undefined && glyph !== undefined && column - LEFT >= word.ring;
 				const falls =
 					light && !inRing && (column - LEFT) % 2 === 0 ? DOTS.most * light.at(spot, reach, DOTS.density) * power : 0;
 				if (falls < 0.05) joined.add(" ", undefined, { mark: true });
-				else joined.add("·", ink(falls), { mark: true });
+				else joined.add("·", ink(isWet ? falls * (1 + (underWater(spot, now) - 1) * moving) : falls), { mark: true });
 			}
 			rows.push(row(joined.line));
 		}

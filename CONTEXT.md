@@ -230,8 +230,12 @@ _Avoid_: background task, job, run
 ### Terminal UI
 
 **Look**:
-How Castro's terminal UI is drawn, named Lamplight: one light, which is where you should look, in the terminal's own colors.
-_Avoid_: theme (pi's themes are another), skin
+How Castro's terminal UI is drawn, named Lamplight: one light, which is where you should look, in the colors of a theme.
+_Avoid_: skin
+
+**Theme**:
+The colors of the look, from a file in the form that Booster, Casterm and Castro share, which the terminal wears while Castro's screen is on it.
+_Avoid_: palette, color scheme; pi's themes, which are another kind of file, are always called that
 
 **Landing**:
 A session's first page, before anything is said in it, with the word Castro, the project's open tasks and its latest sessions.

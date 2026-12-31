@@ -168,12 +168,12 @@ export class CastroSandbox {
 	 */
 	startTerminal(
 		args: string[],
-		{ env, pictures }: Pick<RunOptions, "env"> & Pick<TerminalOptions, "pictures"> = {},
+		{ env, ...more }: Pick<RunOptions, "env"> & Pick<TerminalOptions, "pictures" | "colors"> = {},
 	): TerminalSession {
 		return TerminalSession.start(process.execPath, [this.#launcher, ...args], {
 			cwd: this.cwd,
 			env: { ...this.env, ...env },
-			pictures,
+			...more,
 		});
 	}
 

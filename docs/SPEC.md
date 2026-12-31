@@ -382,10 +382,19 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 
 Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0028](adr/0028-castro-draws-the-agents-screen-over-an-unforked-pi.md)), in one look, Lamplight: there is one light, and it is where you should look.
 
-- The colors are the terminal's own, which it reports: its text and background with three inks between them, and its blue for what works, yellow for what asks, green for what is done, red for what failed and magenta for what is yours.
-  A color that would be hard to read on the background moves away from it until it is not, and a theme you chose in pi by name is used instead of the terminal's.
+- The colors are those of one of the themes Castro shares with Casterm and Booster ([ADR-0034](adr/0034-one-set-of-themes-which-the-terminal-wears.md)): Ember, Deep water, Agent light, Smoke, Plum and Frost, or one of your own as a file in `~/.castro/themes`, in Booster's form; those in Casterm's and Booster's folders count too.
+  The terminal wears it while Castro's screen is on it, and gets its own colors back whenever Castro leaves it: as it ends, and as it stops for your editor or Ctrl+Z.
+  What Castro leaves in the scrollback is in the terminal's own colors, and so is all it draws in pi's regular mode, where the page is the scrollback.
+  In Casterm and Booster Castro follows the theme of the window.
+  - `/look` lists the themes with a few colors of each, and the terminal wears the one you are on until you keep one or leave it as it was; `/look plum` puts one on without the list.
+  - `theme` under `[look]` in `~/.castro/config.toml` names the one you kept, and `terminal` keeps the terminal's own colors.
+    Without it the theme is Ember, unless the terminal has one of the themes itself, as Casterm's does over ssh.
+  - In a terminal that wears none of them the colors are made from its own, which it reports: its text and background with three inks between them, and its blue for what works, yellow for what asks, green for what is done, red for what failed and magenta for what is yours.
+    A color that would be hard to read on the background moves away from it until it is not.
+  - A theme you chose in pi by name is used instead of the look's, on the terminal's own ground, for which it was made.
 - The landing is a session's first page, until something is said in it: the word Castro in the dark, lit by one lamp that comes out of the message box and is at home in the O; a greeting; the project's open tasks with their steps and goals; and its latest sessions.
   The lamp goes to the pointer, to the task you go to with ↑ and ↓, which Enter carries on with, and into the message box as you write.
+  Around the lamp the air moves while it breathes, as behind a window in the same theme: sparks rise from embers below in Ember, and the light of water drifts over the dark in the others.
   pi's expand key shows Castro's keys there, its version and pi's, and what was loaded; pi's `quietStartup` leaves the landing out.
 - The page is the conversation, where each kind of thing looks like nothing else on it, so you see at a glance who speaks and what the agent does.
   What you say lies in a light of its own behind a bar, and so do your answers to the agent's questions and the commands you run.

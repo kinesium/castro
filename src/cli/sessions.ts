@@ -12,6 +12,7 @@ import { PROCESS_TITLE, recordRunningVersion } from "../setup/running.ts";
 import { loadTasks } from "../tasks/tasks.ts";
 import { standStill } from "../tui/motion.ts";
 import { Paint, tonesOf } from "../tui/tones.ts";
+import { dressTerminal } from "../tui/wearing.ts";
 
 const USAGE = "Usage: castro sessions [--list]";
 /** How long the terminal has to say what its colors are, before it is taken to be dark. */
@@ -48,6 +49,7 @@ async function showSessions(): Promise<void> {
 	process.title = PROCESS_TITLE;
 	recordRunningVersion();
 	if (!readSettings().settings.look.motion) standStill();
+	dressTerminal();
 	const terminal = new ProcessTerminal();
 	const tui = new TuiAltScreen(terminal, false);
 	let paint = new Paint(tonesOf({}), getTerminalColorMode());

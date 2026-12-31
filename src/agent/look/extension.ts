@@ -26,6 +26,7 @@ import { taskSession } from "../task-session.ts";
 import { onLimitWindowsChange } from "../usage-tracking.ts";
 import type { About, HomeTask } from "./landing.ts";
 import { currentLook, type Look, type Plan } from "./look.ts";
+import { lookCommand } from "./look-command.ts";
 import { Noted } from "./noted.ts";
 import { TURN_ENTRY } from "./page.ts";
 import type { TurnEnd } from "./parts.ts";
@@ -200,6 +201,7 @@ async function carryOn(look: Look, name: string, message: string): Promise<void>
 }
 
 export function castroLook(pi: ExtensionAPI): void {
+	lookCommand(pi);
 	let turn: Turn | undefined;
 	const args = new Map<string, Record<string, unknown>>();
 	let stops: (() => void)[] = [];

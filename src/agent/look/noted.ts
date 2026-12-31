@@ -1,12 +1,12 @@
 // What Castro itself says in the transcript, as a briefing, a handoff or a background command's end: one line behind a
 // mark in the gutter, and the whole of it below once you open it.
 import { type Component, stripTerminalSequences, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { Tones } from "../../tui/tones.ts";
+import type { Ink } from "../../tui/tones.ts";
 
 export interface Note {
 	sign?: string;
 	/** The sign's color; muted where none is given. */
-	ink?: keyof Omit<Tones, "dark">;
+	ink?: Ink;
 	/** What it is, as Briefing. */
 	name: string;
 	/** What there is to say of it in the same line. */
