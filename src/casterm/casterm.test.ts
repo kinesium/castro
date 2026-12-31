@@ -72,6 +72,21 @@ test("states reach Casterm in order, with the session's title and how to resume 
 	]);
 });
 
+test("the account's limit goes with every state, and is said again only as it changes", async () => {
+	const channel = new CastermChannel({ socket, pane: 3 });
+	const limit = { account: "work-claude", window: "5h", used: 63, resets: 1_798_700_000 };
+	channel.setLimit(limit);
+	channel.setState({ state: "working" });
+	channel.setLimit({ ...limit });
+	channel.setLimit({ ...limit, used: 64 });
+	await channel.release();
+	expect(asked.map(({ params }) => params)).toEqual([
+		{ pane: 3, name: "castro", state: "working", limit },
+		{ pane: 3, name: "castro", state: "working", limit: { ...limit, used: 64 } },
+		{ pane: 3, name: "castro", state: "idle" },
+	]);
+});
+
 test("a language tool waits out a server that loads, saying what it does", async () => {
 	const place = { path: "/a/b.ts", line: 3, column: 5, text: "greet();" };
 	answers.usages = [{ loading: "roslyn: Loading a.sln 40%" }, { places: [place], elsewhere: ["csharp:/x.cs"] }];
