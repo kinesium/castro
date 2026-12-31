@@ -8,6 +8,9 @@
 // Moving a session with a large context to another account hands off too, and the continued session goes on with the
 // account; a switch whose handoff does not happen moves this session itself. A session stopped by its account's limit,
 // and moved to another account, hands off on the new one, and its continued session carries the work on at once.
+// A run itself hands off between two of its requests, where its account is close to a limit, or what it held for is
+// over (hold.ts): the prompt for the handoff goes into its next request, so its answer ends the run, and the continued
+// session carries the work on at once.
 // The questions Castro asks once a run ends, as the finishing dialog, never hold a handoff: they are asked after it,
 // and one open as a handoff starts is set aside and asked again in the continued session.
 // Compaction stays as the safety net for a run that overflows, its summary built from what kalfa has of its task.
@@ -22,6 +25,7 @@ import type {
 import { writeFileAtomically } from "../atomic-write.ts";
 import { type AfterRunQuestion, AfterRunQuestions } from "../handoffs/after-run.ts";
 import {
+	type CarryOn,
 	carryOnPrompt,
 	compactionSummary,
 	continuedMessage,
@@ -45,7 +49,10 @@ import { digestOf, factsText, textOf } from "../history/session-facts.ts";
 import { log } from "../log.ts";
 import { DEFAULT_SETTINGS, ensureSettingsFile, readSettings, type Settings, settingsFile } from "../settings.ts";
 import { taskBrief } from "../tasks/tasks.ts";
+import { windowWhat } from "../usage/limit-hits.ts";
+import { readProviderLimits, windowNearLimit } from "../usage/limit-windows.ts";
 import { ensureProjectDir } from "../workspace.ts";
+import { accountNameOf } from "./accounts/known-accounts.ts";
 import { setModelOnceKnown } from "./accounts/set-model.ts";
 import { backgroundCommands } from "./background-tools.ts";
 import { carriedSwitches } from "./carried-switches.ts";
@@ -77,21 +84,29 @@ export interface HandoffMessageDetails {
 	limit?: string;
 }
 
-/** The message that starts the run that carries the work on after an account's limit stopped it. */
+/** The message that starts the run that carries the work on, which a limit stopped or had hand off. */
 export interface CarryOnDetails {
 	limit: string;
+	account: string;
+	reason?: HandoffReason;
+}
+
+/** What an account hit or is close to, and the account the handoff is written on and the work goes on with. */
+interface LimitOf {
+	text: string;
 	account: string;
 }
 
 /**
- * What a handoff Castro starts itself is for: why; for a switch, the model and account the continued session takes; and
- * after a limit, what the account the session moved from hit, and the account it moved to, on which it is written.
+ * What a handoff Castro starts itself is for: why; for a switch, the model and account the continued session takes; for
+ * a limit, which; and for one in the middle of a run, whom to tell whether the run's next request asks for it.
  */
 interface HandoffRequest {
 	reason: HandoffReason;
 	awayMinutes?: number;
 	switchTo?: { model: Model; account: string };
-	limit?: { text: string; account: string };
+	limit?: LimitOf;
+	inRun?: (isAsked: boolean) => void;
 }
 
 const shared: {
@@ -113,6 +128,10 @@ const shared: {
 	dialogs: number;
 	/** The questions after a run, which carry on into the continued session. */
 	questions: AfterRunQuestions<ExtensionContext>;
+	/** Until when no session here hands off again for being close to a limit, by the account's window, as one did. */
+	nearLimitUntil: Map<string, number>;
+	/** Whether the handoff under way is one in the middle of a run. */
+	isInRun: boolean;
 	idle: { timer?: NodeJS.Timeout; requestAt?: number; settledAt?: number; expiry?: number };
 } = {
 	settings: DEFAULT_SETTINGS,
@@ -129,6 +148,8 @@ const shared: {
 		},
 		failed: (error) => log("handoff", `a question after the run failed: ${error.message}`),
 	}),
+	nearLimitUntil: new Map(),
+	isInRun: false,
 	idle: {},
 };
 
@@ -153,6 +174,11 @@ function askWaiting(ctx: ExtensionContext): void {
 /** Whether a handoff's turn runs, or the continued session is starting, during which messages wait for it. */
 export function handoffUnderWay(): boolean {
 	return shared.phase === "turn" || shared.phase === "switching";
+}
+
+/** Whether a handoff's turn is part of the run whose work the continued session carries on. */
+export function handsOffInRun(): boolean {
+	return shared.phase === "turn" && shared.isInRun;
 }
 
 /** Calls back as a handoff ends, whether the continued session started or this one goes on; returns how to stop. */
@@ -191,11 +217,30 @@ function pastThreshold(ctx: ExtensionContext): boolean {
 	const usage = ctx.getContextUsage();
 	if (!usage || usage.tokens === null) return false;
 	const limit = handoffLimit(usage.contextWindow);
-	if (limit === undefined || usage.tokens < limit) return false;
-	const branch = ctx.sessionManager.getBranch();
-	const last = lastAssistant(branch, 0);
-	// A failed run is yours to retry, in the session as it is.
-	return last?.stopReason !== "error";
+	return limit !== undefined && usage.tokens >= limit;
+}
+
+/** Whether the last run failed, which is yours to retry, in the session as it is. */
+function hasFailed(ctx: ExtensionContext): boolean {
+	return lastAssistant(ctx.sessionManager.getBranch(), 0)?.stopReason === "error";
+}
+
+/**
+ * What the session's account is close to, where a handoff is worth it before a limit stops the work: a window of its
+ * used up to the share the settings say, and a context worth renewing. Only once for each reset of a window, since an
+ * account may go on past it, as one with extra usage does.
+ */
+function nearLimit(ctx: ExtensionContext): (LimitOf & { key: string; until: number }) | undefined {
+	const model = limitsModel(ctx);
+	if (!model || !switchHandsOff(ctx)) return undefined;
+	const now = Date.now();
+	const window = windowNearLimit(readProviderLimits(model.provider), model, shared.settings.handoff.nearLimit, now);
+	if (window?.resetsAt === undefined) return undefined;
+	const key = `${model.provider}:${window.label}`;
+	if (now < (shared.nearLimitUntil.get(key) ?? 0)) return undefined;
+	const account = accountNameOf(model.provider) ?? model.provider;
+	const text = `${account} has used ${Math.floor(window.used)}% of its ${windowWhat(window)}`;
+	return { key, until: window.resetsAt, text, account };
 }
 
 function lastAssistant(branch: readonly SessionEntry[], from: number): AssistantMessage | undefined {
@@ -211,21 +256,32 @@ function lastAssistant(branch: readonly SessionEntry[], from: number): Assistant
  * waits on you and no other is on its way; says whether it did.
  */
 function dispatch(request: HandoffRequest): boolean {
+	const { ctx } = shared;
+	if (!ctx?.isIdle() || ctx.hasPendingMessages() || shared.dialogs > shared.questions.open) return false;
+	return send(request);
+}
+
+/** Sends /handoff for a request, unless another is on its way; says whether it did. */
+function send(request: HandoffRequest): boolean {
 	const { pi, ctx } = shared;
-	if (!pi || !ctx || shared.phase !== "idle" || shared.next || ctx.mode !== "tui") return false;
-	if (!ctx.isIdle() || ctx.hasPendingMessages() || shared.dialogs > shared.questions.open) return false;
+	if (!pi || shared.phase !== "idle" || shared.next || ctx?.mode !== "tui") return false;
 	shared.next = request;
-	const why =
-		request.reason === "idle"
-			? "before an idle session's cache expires"
-			: request.reason === "switch"
-				? `to move to ${request.switchTo?.account}`
-				: request.reason === "limit"
-					? `as ${request.limit?.text}, to move to ${request.limit?.account}`
-					: "past the threshold";
-	log("handoff", `handing off on its own, ${why}`);
+	const { reason, limit, switchTo } = request;
+	const account = switchTo?.account ?? limit?.account;
+	log("handoff", `handing off on its own, ${whyText(reason, undefined, account, limit?.text)}`);
 	pi.sendUserMessage("/handoff", { expandPromptTemplates: true });
 	return true;
+}
+
+/**
+ * Hands off in the middle of a run, before its next request, which then asks for the handoff; the continued session
+ * carries the work on at once. Resolves once that request can go out, with whether it asks for it.
+ */
+export function handOffInRun(reason: "near-limit" | "held" | "limit", limit: LimitOf): Promise<boolean> {
+	if (shared.dialogs > 0) return Promise.resolve(false);
+	return new Promise((resolve) => {
+		if (!send({ reason, limit, inRun: resolve })) resolve(false);
+	});
 }
 
 /**
@@ -341,9 +397,12 @@ const ZERO_USAGE: AssistantMessage["usage"] = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: string): Promise<void> {
-	const asked = shared.next;
-	shared.next = undefined;
+async function handOff(
+	pi: ExtensionAPI,
+	ctx: ExtensionCommandContext,
+	args: string,
+	asked: HandoffRequest | undefined,
+): Promise<void> {
 	if (ctx.mode !== "tui") {
 		ctx.ui.notify("Only an agent in a terminal hands off.", "warning");
 		return;
@@ -358,8 +417,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 		askWaiting(ctx);
 		return;
 	}
-	const switchTo = asked?.switchTo;
-	const limit = asked?.limit;
+	const { switchTo, limit, inRun } = asked ?? {};
 	const account = switchTo?.account ?? limit?.account;
 	// The continued session goes on with the model it had, or the one of the account it moves to.
 	const nextModel = switchTo?.model ?? model;
@@ -368,7 +426,7 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 	 * a limit, when it is on its new account already, and waits for you to carry the work on.
 	 */
 	const goesOn = async (): Promise<string> => {
-		if (limit) return `this session goes on with ${limit.account}; send a message to carry the work on`;
+		if (limit && !inRun) return `this session goes on with ${limit.account}; send a message to carry the work on`;
 		if (!switchTo || shared.pi !== pi) return "this session goes on";
 		const moved = await setModelOnceKnown(pi, ctx.modelRegistry, switchTo.model);
 		return moved ? `this session goes on with ${switchTo.account}` : "this session goes on";
@@ -376,15 +434,18 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 	shared.phase = "queued";
 	let switched = false;
 	try {
-		// Handoffs come only between runs; the handoff's turn starts in the same tick as the session is found idle.
-		if (!ctx.isIdle()) ctx.ui.notify("Hands off once this run ends.", "info");
-		while (!ctx.isIdle()) {
+		// Handoffs come only between runs, but for one a run asks for itself; the handoff's turn starts in the same tick as
+		// the session is found idle.
+		if (!inRun && !ctx.isIdle()) ctx.ui.notify("Hands off once this run ends.", "info");
+		while (!inRun && !ctx.isIdle()) {
 			await ctx.waitForIdle();
 			if (shared.quitting || shared.pi !== pi) return;
 		}
 		// A question after the run needs no model, so it waits for the continued session rather than hold the handoff.
 		shared.questions.setAside();
 		const reason = asked?.reason ?? "asked";
+		// Close to a limit, a run that is over hands off too, and nothing of its work is left to carry on.
+		const isMidWork = inRun !== undefined || reason === "limit";
 		const focus = args.trim() || undefined;
 		const usage = ctx.getContextUsage();
 		const tokens = usage?.tokens ?? undefined;
@@ -404,8 +465,9 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 			trigger: "handoff",
 			...(focus && { instructions: focus }),
 		});
-		if (shared.quitting || shared.pi !== pi) return;
+		if (shared.quitting || shared.pi !== pi || (inRun && ctx.signal?.aborted)) return;
 		shared.phase = "turn";
+		shared.isInRun = inRun !== undefined;
 		shared.turnAborted = false;
 		shared.held = [];
 		ctx.ui.setWorkingMessage("Handing off…");
@@ -419,14 +481,17 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 					awayMinutes: asked?.awayMinutes,
 					account,
 					limit: limit?.text,
+					isInRun: inRun !== undefined,
 					focus,
 					keep: context.join("\n\n"),
 				}),
 				display: true,
 				details: { reason, tokens, account, limit: limit?.text },
 			},
+			// In a run, it goes into the next request; otherwise it starts one.
 			{ triggerTurn: true },
 		);
+		inRun?.(true);
 		await ctx.waitForIdle();
 		if (shared.quitting || shared.pi !== pi) return;
 		ctx.ui.setWorkingMessage();
@@ -447,6 +512,9 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 			shared.idle.settledAt = Date.now();
 			armIdle(ctx);
 			restoreHeld(ctx);
+			// Nobody may be there to have the work go on that the handoff was to carry on.
+			if (inRun && limit && !shared.turnAborted && answer?.stopReason !== "error")
+				carryOn(pi, { reason, limit: limit.text, account: limit.account, isContinued: false });
 			return;
 		}
 
@@ -528,19 +596,10 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 				ended();
 				const held = shared.held.splice(0);
 				// The questions left for after the run are asked now, or after the run a held message or a limit starts.
-				if (!limit && held.length === 0) askWaiting(next);
+				if (!isMidWork && held.length === 0) askWaiting(next);
 				// Stopped in the middle of the work, the continued session carries it on at once.
-				if (nextPi && limit) {
-					nextPi.sendMessage<CarryOnDetails>(
-						{
-							customType: CARRY_ON_MESSAGE,
-							content: carryOnPrompt(limit.text, limit.account, true),
-							display: true,
-							details: { limit: limit.text, account: limit.account },
-						},
-						{ triggerTurn: true },
-					);
-				}
+				if (nextPi && isMidWork && limit)
+					carryOn(nextPi, { reason, limit: limit.text, account: limit.account, isContinued: true });
 				if (held.length > 0) {
 					void next.sendUserMessage(mergedHeld(held), { deliverAs: "followUp" }).catch((error: Error) => {
 						log("handoff", `could not send the held messages: ${error.message}`);
@@ -570,6 +629,20 @@ async function handOff(pi: ExtensionAPI, ctx: ExtensionCommandContext, args: str
 	}
 }
 
+/** Starts the run that carries on the work a limit stopped, or had hand off. */
+export function carryOn(pi: ExtensionAPI, how: CarryOn): void {
+	const { reason, limit, account } = how;
+	pi.sendMessage<CarryOnDetails>(
+		{
+			customType: CARRY_ON_MESSAGE,
+			content: carryOnPrompt(how),
+			display: true,
+			details: { reason, limit, account },
+		},
+		{ triggerTurn: true },
+	);
+}
+
 /** Why a session hands off, as its handoff's turn and the continued session show it. */
 function whyText(reason: HandoffReason, tokens: number | undefined, account?: string, limit?: string): string {
 	switch (reason) {
@@ -583,7 +656,15 @@ function whyText(reason: HandoffReason, tokens: number | undefined, account?: st
 			return `to move to ${account ?? "another account"}`;
 		case "limit":
 			return `as ${limit ?? "its account hit a limit"}, to move to ${account ?? "another account"}`;
+		case "near-limit":
+			return `as ${limit ?? "its account is close to a limit"}`;
+		case "held":
+			return `after it held, as ${limit ?? "its account hit a limit"}`;
 	}
+}
+
+function carriesOnText({ reason, limit, account }: CarryOnDetails): string {
+	return reason === "near-limit" ? `as ${limit}` : `with ${account}, after ${limit}`;
 }
 
 export function handoffs(pi: ExtensionAPI): void {
@@ -616,13 +697,22 @@ export function handoffs(pi: ExtensionAPI): void {
 			sign: "●",
 			ink: "accent",
 			name: "Carries the work on",
-			says: details && `with ${details.account}, after ${details.limit}`,
+			says: details && carriesOnText(details),
 		});
 	});
 
 	pi.registerCommand("handoff", {
 		description: "Hand off to a continued session now; /handoff <focus> tells it what to focus on",
-		handler: (args, ctx) => handOff(pi, ctx, args),
+		handler: async (args, ctx) => {
+			const asked = shared.next;
+			shared.next = undefined;
+			try {
+				await handOff(pi, ctx, args, asked);
+			} finally {
+				// Of no matter once the run's next request asks for the handoff; otherwise the run goes on without.
+				asked?.inRun?.(false);
+			}
+		},
 	});
 
 	pi.on("session_start", (_event, ctx) => {
@@ -659,8 +749,19 @@ export function handoffs(pi: ExtensionAPI): void {
 	});
 
 	pi.on("agent_start", () => disarmIdle());
-	pi.on("turn_start", (event) => {
-		shared.idle.requestAt = event.timestamp;
+	pi.on("turn_start", () => {
+		// Now rather than as the turn began, since a run may have held in between.
+		shared.idle.requestAt = Date.now();
+	});
+	// Between two requests of a run whose account is close to its limit, while the account can still write the handoff. A
+	// run that is about to end hands off after it, and one with a message of yours to take does so first.
+	pi.on("turn_end", async (event, ctx) => {
+		if (shared.phase !== "idle" || event.outcome !== "completed" || event.toolResults.length === 0) return;
+		if (ctx.hasPendingMessages()) return;
+		const near = nearLimit(ctx);
+		if (!near) return;
+		shared.nearLimitUntil.set(near.key, near.until);
+		await handOffInRun("near-limit", near);
 	});
 	pi.on("cache_warming_decision", (event, ctx) => {
 		if (event.action !== "warm" || shared.idle.settledAt === undefined) return;
@@ -683,11 +784,17 @@ export function handoffs(pi: ExtensionAPI): void {
 		if (shared.phase !== "idle") return;
 		shared.idle.settledAt = Date.now();
 		armIdle(ctx);
-		const due = !event.aborted && ctx.mode === "tui" && pastThreshold(ctx);
+		const isOver = !event.aborted && ctx.mode === "tui" && !hasFailed(ctx);
+		const due = isOver && pastThreshold(ctx);
+		const near = isOver && !due ? nearLimit(ctx) : undefined;
 		// Once pi has settled, on a clean stack, as /handoff replaces the session. A handoff due goes first, while the
 		// prompt cache is warm, and the questions after the run wait for the continued session.
 		setImmediate(() => {
 			if (due && dispatch({ reason: "threshold" })) return;
+			if (near && dispatch({ reason: "near-limit", limit: near })) {
+				shared.nearLimitUntil.set(near.key, near.until);
+				return;
+			}
 			askWaiting(ctx);
 		});
 	});

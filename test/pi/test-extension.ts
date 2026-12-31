@@ -1,6 +1,7 @@
 // The test-only extension, loaded into the built castro with -e. It imports only node builtins and the modules pi
 // provides to extensions, so it runs against the bundle's own copies.
 //   CASTRO_TEST_SCRIPT   a JSON file of ScriptStep, the replies of the model castro-test/scripted, or its errors
+//   CASTRO_TEST_ADDRESS  where that model's provider is said to be, for whether it can be reached
 //   CASTRO_TEST_PROBE    "themes": record the themes pi loaded in its interactive mode, then quit
 //                        "environment": record the variables packages read to find pi's folder, as they see them
 //                        "native": record whether pi-tui finds its native helper, which reads the clipboard
@@ -23,6 +24,8 @@ export default function castroTestExtension(pi: ExtensionAPI): void {
 		global.castroTestScript ??= { steps: JSON.parse(readFileSync(scriptPath, "utf8")) as ScriptStep[], next: 0 };
 		const script = global.castroTestScript;
 		const faux = fauxProvider({ provider: "castro-test", models: [{ id: "scripted", name: "Castro test script" }] });
+		const address = process.env.CASTRO_TEST_ADDRESS;
+		if (address) for (const model of faux.models) model.baseUrl = address;
 		// A key you log in with, as a provider's API key: stored, the way scriptedModel stores one, or entered at /login.
 		pi.registerProvider({
 			...faux.provider,
@@ -49,6 +52,7 @@ export default function castroTestExtension(pi: ExtensionAPI): void {
 					if (status !== undefined) await options?.onResponse?.({ status, headers: headers ?? {} }, model);
 					return fauxAssistantMessage([], { stopReason: "error", errorMessage: message });
 				}
+				if (step.headers) await options?.onResponse?.({ status: 200, headers: step.headers }, model);
 				return fauxAssistantMessage([
 					...(step.thinking === undefined ? [] : [fauxThinking(step.thinking)]),
 					...(step.text === undefined ? [] : [fauxText(step.text)]),

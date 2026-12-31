@@ -2,7 +2,6 @@
 // show and change what kalfa keeps (ADR-0031), and the finishing dialog, which offers to delete a finished task's
 // branches and worktrees. Without kalfa each says how to turn it on.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { quitsForGood } from "../casterm/reporting.ts";
 import type { AfterRunQuestion } from "../handoffs/after-run.ts";
 import { usesKalfa } from "../kalfa/choice.ts";
 import { log } from "../log.ts";
@@ -21,6 +20,7 @@ import { askAfterRun } from "./handoff.ts";
 import { Noted } from "./look/noted.ts";
 import { editOwnFile } from "./own-files.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
+import { quitsForGood } from "./stopping.ts";
 import { BRANCH_MESSAGE, taskSession } from "./task-session.ts";
 
 /** What each command of kalfa's says where kalfa is off. */

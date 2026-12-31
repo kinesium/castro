@@ -361,6 +361,40 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot();
 		},
 	},
+	holding: {
+		size: [110, 40],
+		replies: [
+			SLIDING[0] as LookReply,
+			{ limitMs: 2 * 3_600_000 + 13 * 60_000 },
+			{ limitMs: 1500 },
+			SLIDING[1] as LookReply,
+			{ error: "fetch failed" },
+			{ error: "fetch failed" },
+			{ error: "fetch failed" },
+			{ error: "fetch failed" },
+			{ text: "The minute slides now." },
+		],
+		settings: { "agent/settings.json": '{ "retry": { "baseDelayMs": 700 } }' },
+		play: async (stage) => {
+			await stage.wait(1200);
+			await stage.send("The limit counts calls by the clock. Let the minute slide.");
+			await stage.until("On hold until", 30_000);
+			await stage.wait(900);
+			await stage.shot("limit");
+			await stage.press("enter");
+			await stage.wait(1200);
+			await stage.shot("again");
+			await stage.until("Retrying", 40_000);
+			await stage.shot("retrying");
+			await stage.until("could not be reached", 30_000);
+			await stage.wait(900);
+			await stage.shot("connection");
+			await stage.press("enter");
+			await stage.until("The minute slides now", 30_000);
+			await stage.wait(1500);
+			await stage.shot("done");
+		},
+	},
 	long: {
 		size: [150, 48],
 		replies: LONG,

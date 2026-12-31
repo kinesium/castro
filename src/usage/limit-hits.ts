@@ -3,7 +3,7 @@
 // headers where the provider sends them, Anthropic's unified ones and Codex's, told by their names so a gateway that
 // copies them counts too; otherwise from the error's words: ChatGPT's usage limit, a spent quota or credit, or a wait
 // the provider asks for that pi will not make.
-import { resetText } from "../tui/times.ts";
+import { clock, resetText } from "../tui/times.ts";
 import { type LimitWindow, providerOfHeaders, windowsFromHeaders } from "./limit-windows.ts";
 
 export interface LimitHit {
@@ -67,9 +67,11 @@ function anthropicHit(headers: Record<string, string>, model: string): LimitHit 
 	return { ...base, what: "usage limit" };
 }
 
-function windowWhat(window: LimitWindow): string {
+/** A window as its limit is called: 5-hour limit, weekly limit, weekly limit for Opus. */
+export function windowWhat(window: LimitWindow): string {
 	if (window.kind === "session") return "5-hour limit";
 	if (window.kind === "weekly") return "weekly limit";
+	if (window.kind === "weekly-scoped") return `weekly limit for ${window.label}`;
 	return `${window.label} limit`;
 }
 
@@ -149,11 +151,6 @@ export function limitedFromHeaders(
 	return tells ? { limited: false } : undefined;
 }
 
-function clock(time: number): string {
-	const date = new Date(time);
-	return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
 /** When a limit resets, as a sentence goes on: at 15:00, in 2h 13m; on Mon 09:00; within a minute. */
 export function resetsWhen(resetsAt: number, now: number): string {
 	const left = resetsAt - now;
@@ -162,13 +159,14 @@ export function resetsWhen(resetsAt: number, now: number): string {
 	return `on ${resetText(resetsAt, now)}`;
 }
 
-/**
- * What an account hit, in words pi does not take for a request it may retry: work-claude hit its 5-hour limit, which
- * resets at 15:00, in 2h 13m.
- */
+/** What an account hit, in words pi does not take for a request it may retry: work-claude hit its 5-hour limit. */
+export function limitCause(account: string, hit: LimitHit): string {
+	return hit.kind === "credit" ? `${account} ran out of credit` : `${account} hit its ${hit.what}`;
+}
+
+/** The same with when it resets: work-claude hit its 5-hour limit, which resets at 15:00, in 2h 13m. */
 export function limitText(account: string, hit: LimitHit, now: number): string {
-	const head = hit.kind === "credit" ? `${account} ran out of credit` : `${account} hit its ${hit.what}`;
 	const reset = hit.resetsAt === undefined ? "" : `, which resets ${resetsWhen(hit.resetsAt, now)}`;
 	const others = hit.model !== undefined ? "; its other models go on" : "";
-	return `${head}${reset}${others}`;
+	return `${limitCause(account, hit)}${reset}${others}`;
 }

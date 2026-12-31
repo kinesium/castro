@@ -37,6 +37,7 @@ import {
 import { comingOut, hanging, inLight, ramp, shimmering } from "../../tui/light.ts";
 import { Prose } from "../../tui/prose.ts";
 import { shellLine } from "../../tui/shell.ts";
+import { lasted } from "../../tui/times.ts";
 import { mixed, type Tones } from "../../tui/tones.ts";
 import { rejectedWith } from "../file-tools.ts";
 import { linked, linkedTo } from "../links.ts";
@@ -55,7 +56,7 @@ import {
 	statusOf,
 	wordsOf,
 } from "./step-words.ts";
-import { type Block, blocksOf, lasted, notesOf, type ThoughtClock, type Note as ThoughtNote } from "./thoughts.ts";
+import { type Block, blocksOf, notesOf, type ThoughtClock, type Note as ThoughtNote } from "./thoughts.ts";
 
 /** How many lines of a thought are lit while it is thought. */
 const LANTERN = 3;
@@ -171,6 +172,10 @@ export class AssistantPart extends Part {
 	readonly #written = new Map<string, { width: number; paint: View["paint"]; lines: Line[] }>();
 	/** Whether the turn's end says that it was stopped, so the message need not. */
 	isStopTold = false;
+	/** Whether its failure needs no word, as it was asked for again, or what the turn did about it says why it failed. */
+	isFailureTold = false;
+	/** How many tries for the same answer failed before it. */
+	failedBefore = 0;
 	#endsInThought = false;
 
 	constructor(component: AssistantMessageComponent, clock: ThoughtClock) {
@@ -203,7 +208,7 @@ export class AssistantPart extends Part {
 			thinkingVisibilityOverrides.size === 0
 				? ""
 				: [...thinkingVisibilityOverrides].map(([at, hidden]) => `${at}${hidden ? "-" : "+"}`);
-		return `${said}|${isStreaming}|${hideThinkingBlock}|${open}|${lastMessage?.stopReason}|${this.isStopTold}`;
+		return `${said}|${isStreaming}|${hideThinkingBlock}|${open}|${lastMessage?.stopReason}|${this.isStopTold}|${this.isFailureTold}|${this.failedBefore}`;
 	}
 
 	#text(name: string): Text {
@@ -252,11 +257,13 @@ export class AssistantPart extends Part {
 		const says =
 			message.stopReason === "length"
 				? "The answer was cut off, as it reached the most a model may write at once."
-				: message.stopReason === "error" && !hasCalls
+				: message.stopReason === "error" && !hasCalls && !this.isFailureTold
 					? message.errorMessage || "The model failed without saying why."
 					: undefined;
 		if (says) {
-			const lines = wrapped([run(plain(says.replace(/\n+/g, " ")), tones.failed)], most);
+			const line: Line = [run(plain(says.replace(/\n+/g, " ")), tones.failed)];
+			if (this.failedBefore > 0) line.push(run(`  after ${this.failedBefore + 1} tries`, tones.faint));
+			const lines = wrapped(line, most);
 			return lines.map((line, at) => row(at === 0 ? marked([run("●", tones.failed)], line) : under(line)));
 		}
 		if (message.stopReason === "aborted" && !hasCalls && !this.isStopTold)

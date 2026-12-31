@@ -1,21 +1,15 @@
 // Moving the session to the model you chose (the spec's "Providers and accounts"): one under the session's own account
 // changes only the model, at once; one under another account moves the session there at once while the agent is idle,
 // and as its turn ends while it runs. A session whose context is worth renewing hands off to a continued session on
-// that account instead, since a switch loses the prompt cache and reading a large context again costs most.
+// that account instead, since a switch loses the prompt cache and reading a large context again costs most. A run that
+// holds goes on at once with either.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { log } from "../../log.ts";
 import { handOffToAccount, handoffUnderWay, switchHandsOff } from "../handoff.ts";
+import { goOnWith } from "../hold.ts";
 import type { Model } from "../routed-model.ts";
+import { pendingSwitch, type Switch } from "./pending-switch.ts";
 import { setModelOnceKnown } from "./set-model.ts";
-
-interface Switch {
-	model: Model;
-	/** The account's name, as you see it. */
-	account: string;
-}
-
-/** The switch waiting for the session's turn to end, which a later choice replaces. */
-const shared: { pending?: Switch } = {};
 
 function say(ctx: ExtensionContext, message: string, level: "info" | "warning" = "info"): void {
 	log("accounts", message);
@@ -37,13 +31,14 @@ export async function chooseModel(
 	model: Model,
 	account: string,
 ): Promise<void> {
+	if (await goOnWith(pi, ctx, { model, account })) return;
 	if (handoffUnderWay()) {
 		say(ctx, "This session is handing off; choose a model once the continued session starts");
 		return;
 	}
 	const current = ctx.model;
 	if (!current || current.provider === model.provider) {
-		shared.pending = undefined;
+		pendingSwitch.wanted = undefined;
 		if (current?.id === model.id) return;
 		if (!(await setModelOnceKnown(pi, ctx.modelRegistry, model))) {
 			say(ctx, `${account} could not take ${model.id}: it has no login here`, "warning");
@@ -52,27 +47,20 @@ export async function chooseModel(
 	}
 	const wanted = { model, account };
 	if (!ctx.isIdle()) {
-		shared.pending = wanted;
+		pendingSwitch.wanted = wanted;
 		say(ctx, `This session moves to ${account} as its turn ends`);
 		return;
 	}
-	shared.pending = (await switchNow(pi, ctx, wanted)) ? undefined : wanted;
-}
-
-/** Takes the switch waiting for the turn to end, for the limit prompt, which answers it rather than this. */
-export function takePendingSwitch(): { model: Model; account: string } | undefined {
-	const pending = shared.pending;
-	shared.pending = undefined;
-	return pending;
+	pendingSwitch.wanted = (await switchNow(pi, ctx, wanted)) ? undefined : wanted;
 }
 
 /** Makes the switch waiting for the turn to end, once the session is idle with nothing open that holds a handoff. */
 async function applyPending(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
-	const wanted = shared.pending;
+	const { wanted } = pendingSwitch;
 	if (!wanted || !ctx.isIdle() || handoffUnderWay()) return;
 	const handsOff = switchHandsOff(ctx);
 	if (!(await switchNow(pi, ctx, wanted))) return;
-	if (shared.pending === wanted) shared.pending = undefined;
+	if (pendingSwitch.wanted === wanted) pendingSwitch.wanted = undefined;
 	if (!handsOff && ctx.model?.provider === wanted.model.provider)
 		say(ctx, `This session goes on with ${wanted.account}`);
 }
@@ -80,7 +68,7 @@ async function applyPending(pi: ExtensionAPI, ctx: ExtensionContext): Promise<vo
 /** Makes a switch you chose during a turn as the turn ends. */
 export function switchAtTurnEnd(pi: ExtensionAPI): void {
 	const apply = (ctx: ExtensionContext) => {
-		if (!shared.pending) return;
+		if (!pendingSwitch.wanted) return;
 		// Once pi has settled, on a clean stack, as a handoff replaces the session.
 		setImmediate(() =>
 			applyPending(pi, ctx).catch((error: Error) => log("accounts", `switching failed: ${error.message}`)),
@@ -90,6 +78,6 @@ export function switchAtTurnEnd(pi: ExtensionAPI): void {
 	// A dialog open as the turn ended holds a handoff until it closes.
 	pi.on("ui_prompt_end", (_event, ctx) => apply(ctx));
 	pi.on("session_shutdown", () => {
-		shared.pending = undefined;
+		pendingSwitch.wanted = undefined;
 	});
 }

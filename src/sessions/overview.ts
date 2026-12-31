@@ -103,6 +103,12 @@ export function overviewRows(records: readonly OpenSessionRecord[], projects: re
 	return rows;
 }
 
+/** What a session does, in a word or two, and what more there is to say of that; one that works on nothing says so. */
+export function stateWords({ state, detail, hold }: OpenSessionRecord): { state: string; detail: string } {
+	if (!hold || state !== "working") return { state, detail: detail ?? "" };
+	return { state: "on hold", detail: (detail ?? "").replace(/^On hold,? */, "") };
+}
+
 /** One line per open session, and per open task no session works on, for castro sessions --list. */
 export function listLines(records: readonly OpenSessionRecord[], projects: readonly ProjectTasks[] = []): string[] {
 	return overviewRows(records, projects).map(listLine);
@@ -113,10 +119,11 @@ function listLine(row: OverviewRow): string {
 	if (row.kind === "project") return row.path ? `${row.label}  ${row.path}` : row.label;
 	if (row.kind === "task") return [`  ${"task".padEnd(8)}`, taskLabel(row.task), `- ${row.task.goal}`].join("  ");
 	const { record } = row;
+	const { state, detail } = stateWords(record);
 	return [
-		`  ${record.state.padEnd(8)}`,
+		`  ${state.padEnd(8)}`,
 		titleOf(record),
-		record.detail ? `- ${record.detail}` : "",
+		detail ? `- ${detail}` : "",
 		record.background ? `[${record.background} in background]` : "",
 		record.casterm ? `(Casterm pane ${record.casterm.pane})` : `(pid ${record.pid})`,
 	]

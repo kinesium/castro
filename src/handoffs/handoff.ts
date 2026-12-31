@@ -8,7 +8,12 @@ import { shortSessionId } from "../history/briefing.ts";
 import { estimateTokens } from "../tokens.ts";
 import { writeFrontMatter } from "./front-matter.ts";
 
-export type HandoffReason = "threshold" | "asked" | "idle" | "switch" | "limit";
+/**
+ * Why a session hands off: past the threshold, as you asked, before an idle one's cache expires, or to move to another
+ * account, by your choice or as its own hit a limit; as its account nears a limit; and in the middle of a run that held,
+ * once that is over.
+ */
+export type HandoffReason = "threshold" | "asked" | "idle" | "switch" | "limit" | "near-limit" | "held";
 
 /** About how long the agent is asked to keep its handoff, in words, which is about 1,500 tokens. */
 const HANDOFF_WORDS = 1000;
@@ -90,8 +95,13 @@ export interface HandoffAsk {
 	awayMinutes?: number;
 	/** The account the continued session goes on with, for a switch. */
 	account?: string;
-	/** What the account it moves from hit, for a handoff after a limit: work-claude hit its 5-hour limit. */
+	/**
+	 * What the account hit, for a handoff after a limit: work-claude hit its 5-hour limit; or for one before it, how close
+	 * it is: work-claude has used 98% of its 5-hour limit.
+	 */
 	limit?: string;
+	/** Whether it comes in the middle of a run, whose work the continued session carries on at once. */
+	isInRun?: boolean;
 	/** What you asked the continued session to focus on. */
 	focus?: string;
 	/** What kalfa says of the session's work, which the handoff must keep and which it loads again by itself. */
@@ -110,6 +120,12 @@ function why(ask: HandoffAsk): string {
 			return `The user moves this session to the account ${ask.account ?? "they chose"}, which would read this whole context${ask.tokens === undefined ? "" : ` of ${tokensText(ask.tokens)} tokens`} again without its prompt cache, so hand off now: the work carries on in a continued session on that account.`;
 		case "limit":
 			return `This session stopped in the middle of its work as ${ask.limit ?? "its account hit a limit"}. The user moves it to the account ${ask.account ?? "they chose"}, which you now run on, and which would read this whole context${ask.tokens === undefined ? "" : ` of ${tokensText(ask.tokens)} tokens`} at every step, so hand off now: a continued session on that account carries the work on from where it stopped. Say exactly where it stopped and what the next step was.`;
+		case "near-limit":
+			if (!ask.isInRun)
+				return `${ask.limit ?? "This session's account is close to its limit"}, so hand off now: the work carries on in a continued session, which after the limit's reset costs far less than this whole context${ask.tokens === undefined ? "" : ` of ${tokensText(ask.tokens)} tokens`}.`;
+			return `You are in the middle of the work, and ${ask.limit ?? "this session's account is close to its limit"}, which every step with this whole context${ask.tokens === undefined ? "" : ` of ${tokensText(ask.tokens)} tokens`} uses up faster. Do not go on with the work here, but hand off now: a continued session carries it on at once, and after the limit's reset where that stops it, without reading all of this again. Say exactly where you are and what the next step is.`;
+		case "held":
+			return `This session held in the middle of its work, as ${ask.limit ?? "its account hit a limit"}, and that is over. Do not go on with the work here, where every step would read this whole context${ask.tokens === undefined ? "" : ` of ${tokensText(ask.tokens)} tokens`} again, but hand off now: a continued session carries it on at once from where it stopped. Say exactly where it stopped and what the next step was.`;
 	}
 }
 
@@ -155,7 +171,7 @@ export interface HandoffSource {
 	focus?: string;
 	/** The account the continued session goes on with, for a switch. */
 	account?: string;
-	/** What the account it moved from hit, for a handoff after a limit. */
+	/** What the account hit, for a handoff after a limit, or how close to it that was. */
 	limit?: string;
 }
 
@@ -172,15 +188,29 @@ function from(source: HandoffSource): string {
 			return `session ${id}, which handed off as the user moved it to the account ${source.account ?? "they chose"}`;
 		case "limit":
 			return `session ${id}, which stopped in the middle of its work as ${source.limit ?? "its account hit a limit"}, and handed off as the user moved it to the account ${source.account ?? "they chose"}`;
+		case "near-limit":
+			return `session ${id}, which handed off as ${source.limit ?? "its account was close to its limit"}`;
+		case "held":
+			return `session ${id}, which held in the middle of its work, as ${source.limit ?? "its account hit a limit"}, and handed off once that was over`;
 	}
 }
 
-/**
- * The message that starts the run that carries the work on after an account's limit stopped it, on the account the
- * session moved to, or in the continued session it handed off to.
- */
-export function carryOnPrompt(limit: string, account: string, continued: boolean): string {
-	return continued
+/** What stopped the work, or had it hand off, for the message that carries it on. */
+export interface CarryOn {
+	reason: HandoffReason;
+	limit: string;
+	account: string;
+	/** Whether a continued session carries it on, rather than the session that stopped. */
+	isContinued: boolean;
+}
+
+/** The message that starts the run that carries the work on, which a limit stopped or had hand off. */
+export function carryOnPrompt({ reason, limit, account, isContinued }: CarryOn): string {
+	if (reason === "near-limit")
+		return `The session before handed off in the middle of its work, as ${limit}. Carry the work on from where it was.`;
+	if (reason === "held")
+		return `The session before held in the middle of its work, as ${limit}, and that is over. Carry the work on from where it stopped.`;
+	return isContinued
 		? `The session before stopped in the middle of its work as ${limit}. Carry the work on from where it stopped, on the account ${account}.`
 		: `The last request failed as ${limit}, so this session moved to the account ${account}. Carry the work on from where it stopped.`;
 }

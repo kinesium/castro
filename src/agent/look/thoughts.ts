@@ -181,12 +181,3 @@ export class ThoughtClock {
 }
 
 const started = (now: number): Going => ({ started: now, samples: [] });
-
-/** A length of time as people write it. */
-export function lasted(ms: number): string {
-	if (ms < 9950) return `${(ms / 1000).toFixed(1)}s`;
-	if (ms < 59_500) return `${Math.round(ms / 1000)}s`;
-	const seconds = Math.round(ms / 1000);
-	if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
-	return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}m`;
-}

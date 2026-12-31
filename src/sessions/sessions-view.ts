@@ -28,7 +28,7 @@ import { meterLines } from "../tui/usage-meters.ts";
 import type { ProviderLimits } from "../usage/limit-windows.ts";
 import type { SessionAnswer } from "./commands.ts";
 import type { OpenSessionRecord } from "./open-sessions.ts";
-import { type OverviewRow, overviewRows, type ProjectTasks, titleOf, waitingCount } from "./overview.ts";
+import { type OverviewRow, overviewRows, type ProjectTasks, stateWords, titleOf, waitingCount } from "./overview.ts";
 
 export interface SessionsSource {
 	sessions(): OpenSessionRecord[];
@@ -387,11 +387,12 @@ export class SessionsView implements Component {
 		});
 	}
 
-	#stateColor(paint: Paint, { state, detail }: OpenSessionRecord): Color {
-		const { asks, failed, done, works, line, faint } = paint.tones;
+	#stateColor(paint: Paint, { state, detail, hold }: OpenSessionRecord): Color {
+		const { asks, failed, done, works, line, faint, muted } = paint.tones;
 		if (state === "waiting") return asks;
 		if (state === "failed") return failed;
 		if (state === "idle") return detail === "stopped" ? faint : done;
+		if (hold) return muted;
 		return mixed(line, works, 0.3 + 0.7 * this.#motion.breath(1400));
 	}
 
@@ -431,9 +432,13 @@ export class SessionsView implements Component {
 			run(percent === undefined ? "" : ` ${Math.round(percent)}%`, faint),
 			run(`  ${ago(record.since, now).padStart(3)}`, faint),
 		];
-		const lead: Line = [mark("● ", state), run(record.state.padEnd(9), state, { bold: flash > 0.5 })];
+		const says = stateWords(record);
+		const lead: Line = [
+			mark(record.hold ? "○ " : "● ", state),
+			run(says.state.padEnd(9), state, { bold: flash > 0.5 }),
+		];
 		const title = `${titleOf(record)}${this.#options.here === record.pid ? " (this one)" : ""}`;
-		const line = this.#row(paint, name, lead, title, record.detail ?? "", facts, width);
+		const line = this.#row(paint, name, lead, title, says.detail, facts, width);
 		return appears === 1 ? line : line.map((one) => (one.fg ? { ...one, fg: mixed(ground, one.fg, appears) } : one));
 	}
 
