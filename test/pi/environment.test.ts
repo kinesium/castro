@@ -81,6 +81,16 @@ describe.concurrent("the environment of packages and commands", () => {
 		expectCallersEnvironment(bash?.data.output ?? "", sandbox);
 	});
 
+	test("has an rm that leaves your home folder alone, also from inside a script", async ({ sandbox }) => {
+		// The home folder is the test's own, so nothing is lost where the guard is not found.
+		const command = "mkdir -p ~/Documents ~/old && echo 'rm -rf ~/*' > wipe.sh; sh wipe.sh; rm -rf ~/old; ls ~";
+		const { responses } = await sandbox.rpc([], [{ type: "bash", command }], { env: CALLERS });
+		const [bash] = responses as { data: { output: string } }[];
+		expect(bash?.data.output).toMatch(/^rm: .*\/Documents is a folder of the home folder .* Nothing was deleted; /);
+		expect(bash?.data.output.split("\n").slice(1)).toContain("Documents");
+		expect(bash?.data.output.split("\n").slice(1)).not.toContain("old");
+	});
+
 	test("leaves bash out when pi's tool selection does", async ({ sandbox }) => {
 		const model = scriptedModel(sandbox, [
 			{ toolCalls: [{ name: "bash", arguments: { command: "echo ran" } }] },

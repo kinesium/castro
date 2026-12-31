@@ -10,17 +10,20 @@ import { findKalfa, kalfaJson } from "../kalfa/program.ts";
 import { log } from "../log.ts";
 import { readSettings } from "../settings.ts";
 import { castroAgentDir } from "../setup/agent-dir.ts";
+import { placeRmGuard } from "../setup/rm-guard.ts";
 import { type Finding, linkThisVersionsSearchTools } from "../setup/search-tools.ts";
 
 const USAGE = `Usage: castro doctor
 Checks where Castro keeps state that can drift, says what it found, and fixes it:
   - pi's ripgrep and fd, linked to Castro's own
+  - the rm of the agent's commands, which leaves your home folder and the disk alone
   - the space the session files and the history index take, and how long they are kept
   - kalfa, where agents work by it, and what it needs on this Mac`;
 
 /** Each check, by what it looks at. */
 const CHECKS: readonly [string, () => Promise<Finding>][] = [
 	["agent search tools", checkSearchTools],
+	["agent rm", async () => placeRmGuard(castroAgentDir())],
 	["session history", checkSessionHistory],
 	["kalfa", checkKalfa],
 ];

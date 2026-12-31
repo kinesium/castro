@@ -93,9 +93,21 @@ async function offerKalfa(): Promise<void> {
 
 async function startPi(piArgs: string[]): Promise<void> {
 	await linkSearchTools();
+	await guardRm();
 	prepareForPi();
 	const { runPi } = await import("../agent/run-pi.ts");
 	await runPi(piArgs);
+}
+
+/** Has the agent's commands find an rm that leaves your home folder and the disk alone. */
+async function guardRm(): Promise<void> {
+	const [{ placeRmGuard }, { castroAgentDir }, { log }] = await Promise.all([
+		import("../setup/rm-guard.ts"),
+		import("../setup/agent-dir.ts"),
+		import("../log.ts"),
+	]);
+	const { ok, fixed, message } = placeRmGuard(castroAgentDir());
+	if (fixed || !ok) log("agent", `the agent's rm: ${message}`);
 }
 
 /** Links pi's ripgrep and fd to Castro's own before pi looks for them; one that fails leaves pi to find them as it would. */
