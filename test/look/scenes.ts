@@ -436,6 +436,32 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot("open");
 		},
 	},
+	// Scouts on their way, back, and with their answers open.
+	scouts: {
+		replies: [
+			{
+				thinking: "Three things to find out, and none needs what I know. Scouts can look.",
+				text: "I send scouts for what is spread over the project, and read the limit myself.",
+				calls: [["scout", { questions: Object.keys(SCOUTS) }]],
+			},
+			{
+				text: "The limit is kept in `src/limit.ts` and only `handle` calls it, so a sliding window changes one file. No test covers the boundary yet.",
+			},
+		],
+		scouts: SCOUTS,
+		play: async (stage) => {
+			await stage.send("What would a sliding limit touch?");
+			await stage.until("Scouting 3 questions", 20_000);
+			await stage.wait(1500);
+			await stage.shot("out");
+			await stage.until("covers the boundary yet", 30_000);
+			await stage.wait(900);
+			await stage.shot("back");
+			await stage.press("ctrl+o");
+			await stage.wait(500);
+			await stage.shot("open");
+		},
+	},
 	menus: {
 		replies: [],
 		play: async (stage) => {
@@ -477,32 +503,6 @@ export const SCENES: Record<string, Scene> = {
 			await stage.press("enter");
 			await stage.wait(1500);
 			await stage.shot("finish");
-		},
-	},
-	// Scouts on their way, back, and with their answers open.
-	scouts: {
-		replies: [
-			{
-				thinking: "Three things to find out, and none needs what I know. Scouts can look.",
-				text: "I send scouts for what is spread over the project, and read the limit myself.",
-				calls: [["scout", { questions: Object.keys(SCOUTS) }]],
-			},
-			{
-				text: "The limit is kept in `src/limit.ts` and only `handle` calls it, so a sliding window changes one file. No test covers the boundary yet.",
-			},
-		],
-		scouts: SCOUTS,
-		play: async (stage) => {
-			await stage.send("What would a sliding limit touch?");
-			await stage.until("Scouting 3 questions", 20_000);
-			await stage.wait(1500);
-			await stage.shot("out");
-			await stage.until("covers the boundary yet", 30_000);
-			await stage.wait(900);
-			await stage.shot("back");
-			await stage.press("ctrl+o");
-			await stage.wait(500);
-			await stage.shot("open");
 		},
 	},
 	// Choosing how agents work, with a task and a lesson that Castro kept itself before.
