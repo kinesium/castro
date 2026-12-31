@@ -536,14 +536,10 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 ## Build plan
 
 Each phase is built whole and ends with its tests passing.
-Built are the `castro` command on a pinned pi with import, releases and the look; handoffs, briefings and history; accounts per project, checkpoints, review and ask before editing; usage by day, project, task, account and model; runs that hold for what passes; Castro in Casterm; and Castro as a harness of kalfa, which has the tasks, notes, rules and memory that Castro kept itself before ([ADR-0031](adr/0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md)).
+Built are the `castro` command on a pinned pi with import, releases and the look; handoffs, frozen sessions, briefings and history; accounts per project, checkpoints, review and ask before editing; usage by day, project, task, account and model; runs that hold for what passes; Castro in Casterm; and Castro as a harness of kalfa, which has the tasks, notes, rules and memory that Castro kept itself before ([ADR-0031](adr/0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md)).
 The editor, the keymap, running and debugging were built too, and went to Casterm ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
 So was `castro acp`, for Zed, JetBrains' IDEs and other clients of the Agent Client Protocol, which is left out: the work is done in Casterm, where Castro has its own screen.
 It is kept on the branch `acp`, for when Casterm or another client is to draw the conversation itself.
-
-### Phase 6: frozen sessions
-
-- Frozen sessions with `/freeze`, and what keeping them warm costs, in `/freeze`, the foot and `/usage`.
 
 ### Phase 7: several agents
 
