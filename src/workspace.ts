@@ -57,6 +57,15 @@ export function folderOnly(folder: string, home: string = homedir()): Workspace 
 	};
 }
 
+/** The project folder of a working folder, which may be gone: then the folder alone identifies it. */
+export function projectOfFolder(folder: string, home: string = homedir()): string {
+	try {
+		return workspaceOf(folder, home).projectDir;
+	} catch {
+		return folderOnly(folder, home).projectDir;
+	}
+}
+
 export function workspaceRoot(folder: string): string {
 	const real = realpathSync.native(folder);
 	const superproject = git(real, ["rev-parse", "--show-superproject-working-tree"]);

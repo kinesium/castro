@@ -13,7 +13,7 @@ import { SessionIndex } from "../history/session-index.ts";
 import { readSettings } from "../settings.ts";
 import { castroAgentDir } from "../setup/agent-dir.ts";
 import { homePath } from "../tui/home-path.ts";
-import { folderOnly, projectLabel, workspaceOf } from "../workspace.ts";
+import { projectLabel, projectOfFolder } from "../workspace.ts";
 
 const USAGE = `Usage: castro history [--all] <words>
 Searches what this project's sessions said and ran: your messages, the agent's text, its commands and paths, and the
@@ -41,7 +41,7 @@ export async function runHistory(args: string[]): Promise<void> {
 	}
 	const words = rest.filter((arg) => arg !== "--").join(" ");
 	const home = homedir();
-	const project = all ? undefined : projectOf(process.cwd(), home);
+	const project = all ? undefined : projectOfFolder(process.cwd(), home);
 	const notice = setTimeout(() => console.error("Indexing your sessions…"), INDEXING_NOTICE_MS);
 	try {
 		await scanSessions({
@@ -71,14 +71,6 @@ export async function runHistory(args: string[]): Promise<void> {
 		return;
 	}
 	console.log(resultLines(results, all, Date.now()).join("\n"));
-}
-
-function projectOf(cwd: string, home: string): string {
-	try {
-		return workspaceOf(cwd, home).projectDir;
-	} catch {
-		return folderOnly(cwd, home).projectDir;
-	}
 }
 
 const style = (format: Parameters<typeof styleText>[0], text: string) =>
