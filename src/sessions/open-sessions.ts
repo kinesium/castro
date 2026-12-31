@@ -106,16 +106,18 @@ export interface ProcessFacts {
 export async function processFacts(pids: readonly number[]): Promise<Map<number, ProcessFacts> | undefined> {
 	const facts = new Map<number, ProcessFacts>();
 	if (pids.length === 0) return facts;
-	const listed = await new Promise<string | undefined>((resolve) =>
-		execFile(
-			"/bin/ps",
-			["-o", "pid=,lstart=,comm=", "-p", pids.join(",")],
-			{ env: { ...process.env, LC_ALL: "C" }, timeout: 5000 },
-			// ps exits 1 when one of the pids is gone, and lists the rest; an error without an exit code is ps not
-			// starting, or its timeout.
-			(error, stdout) => resolve(error && typeof error.code !== "number" ? undefined : (stdout ?? "")),
-		),
-	);
+	const listed = await new Promise<string | undefined>(
+		(resolve) =>
+			execFile(
+				"/bin/ps",
+				["-o", "pid=,lstart=,comm=", "-p", pids.join(",")],
+				{ env: { ...process.env, LC_ALL: "C" }, timeout: 5000 },
+				// ps exits 1 when one of the pids is gone, and lists the rest; an error without an exit code is ps not
+				// starting, or its timeout.
+				(error, stdout) => resolve(error && typeof error.code !== "number" ? undefined : (stdout ?? "")),
+			),
+		// Inside a sandbox macOS refuses to run ps, which Node throws rather than hands to the callback.
+	).catch(() => undefined);
 	if (listed === undefined) return undefined;
 	for (const line of listed.split("\n")) {
 		const match = /^\s*(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.+)$/.exec(line);

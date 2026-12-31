@@ -115,4 +115,13 @@ describe("processFacts", () => {
 		expect(facts?.get(process.pid)?.started).toBeLessThanOrEqual(Date.now());
 		expect(facts?.has(gone)).toBe(false);
 	});
+
+	it("says nothing where the system refuses to run ps, as in a sandbox", () => {
+		const module = JSON.stringify(new URL("./open-sessions.ts", import.meta.url).href);
+		const script = `const { processFacts } = await import(${module}); console.log(await processFacts([process.pid]));`;
+		const sandbox = ["-p", "(version 1)(allow default)"];
+		const node = [process.execPath, "--input-type=module", "-e", script];
+		const { stdout, stderr } = spawnSync("/usr/bin/sandbox-exec", [...sandbox, ...node], { encoding: "utf8" });
+		expect(stdout.trim(), stderr).toBe("undefined");
+	});
 });
