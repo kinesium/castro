@@ -274,18 +274,19 @@ What kalfa gives a session loads once, as the session starts, and does not chang
 
 ### Frozen sessions
 
-Frozen sessions come in Phase 6, since handoffs already keep contexts lean and coming back to an idle session cheap.
-
-- `/freeze` freezes the current session, and again unfreezes it; the foot shows a frozen session.
+- `/freeze` freezes the current session, one you come back to again and again, and `/freeze` again or quitting unfreezes it; the foot says that it is frozen.
 - Everything in it stays as it was, so coming back is as if it never went idle: the agent, its open session and pane, its background commands, and its prompt cache.
-- A frozen session never hands off on its own, and compacts only to survive an overflow, so its context stays whole.
-- Castro keeps its prompt cache warm until you unfreeze or quit, moving it to the provider's 1-hour cache, which costs far less to keep: about $0.08 an hour for a 150k-token context on Opus, after one cache write.
-  `/freeze` shows the expected cost per hour, and on a subscription the refreshes count against its limit windows.
-- On an Anthropic subscription, Castro keeps the cache with Anthropic's keepalive beta, `cache-keepalive-2026-09-03`, as Claude Code 2.1.336 and oh-my-pi do: a request on the 1-hour cache that advertises the beta, and whose response answers `anthropic-cache-keepalive: active`, gets a record that `POST /v1/messages/cache_touch` with its request id renews, with the cache behind it, without sending the conversation again; a record lapses about 5 minutes after its last renewal, so Castro touches every 30 seconds while the session is frozen, and stops pi's own warming meanwhile.
-  Castro adds the beta, asks for the 1-hour cache and reads the answer through pi's extension events, and touches with the login pi keeps, as it asks the usage endpoint, so it patches nothing in pi.
-  A short experiment first settles whether Anthropic takes the beta and the touch from Castro, how long touching keeps a cache, and whether touches count against the limit windows.
-- Elsewhere, pi stops warming after 30 idle minutes whatever an extension decides, so warming beyond that needs a change in pi that lets an extension lift the limit for a session, which Castro proposes upstream rather than patching pi, an issue drafted for you to file then if it is still needed.
-  Until then, a frozen session there stays warm for about 90 minutes, 30 of warming, then the 1-hour cache, and the foot shows the warmth left.
+- A frozen session never hands off on its own, neither past the threshold, nor as its cache expires, nor close to a limit, nor as it moves to another account, and compacts only to survive an overflow, so its context stays whole.
+- Castro keeps its prompt cache warm, in the provider's cache that lasts longest, Anthropic's 1-hour one, by sending the session's last request again for a single token: at nine tenths of the cache's time that reads it, which has it last anew, and costs a twentieth of the input's price or less.
+  Its requests go to that cache as long as it is frozen, so a run in between keeps it by itself.
+  - What is in the 5-minute cache as you freeze it is moved just after that has expired, as the same request is answered from there before and writes nothing, so coming back within minutes costs nothing more.
+  - A cache that has expired already is not written again until your next message, nor is one that expired while the Mac slept: the foot then says `frozen, cold`.
+  - pi stops its own warming after 30 idle minutes whatever an extension decides, so it rests while Castro keeps the cache.
+- `/freeze` says what that costs at API prices before anything is spent: for 150k tokens on Opus 5.6 about $1.20 once to move them, then $0.03 an hour, where coming back to a cold cache takes $0.75 each time.
+  So it pays for a session you come back to several times a day, and not for one you leave for the night; on a subscription it counts against the limits of the account.
+  As you unfreeze it, it says what keeping it warm took, which `/usage` counts with the rest.
+- One you come back to while its cache still lasts, as after `/restart` or an end of Casterm's, goes on frozen.
+- Anthropic's own keepalive, the beta `cache-keepalive-2026-09-03` of Claude Code, is not used: Anthropic takes it from Castro without an error, but gives its requests no record to keep alive (tried on 31 December 2026), and Castro does not pass for another product to get one.
 
 ## Agent and editor
 

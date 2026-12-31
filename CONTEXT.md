@@ -233,6 +233,10 @@ _Avoid_: background task, job, run
 How Castro's terminal UI is drawn, named Lamplight: one light, which is where you should look, in the terminal's own colors.
 _Avoid_: theme (pi's themes are another), skin
 
+**Frozen session**:
+A session that stays as it is until you unfreeze or quit it: it hands off nothing by itself, and Castro keeps its prompt cache warm: `/freeze`.
+_Avoid_: paused (its background commands go on, and you may write to it any time), pinned
+
 **Side question**:
 Something you ask the session's model with `/btw`, beside the conversation: it answers from what it knows, and neither enters the session.
 _Avoid_: question (one the agent asks you), aside, side chat
