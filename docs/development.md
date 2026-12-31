@@ -16,6 +16,8 @@ What working on Castro itself teaches that its code and its errors do not say.
 ## The terminal UI
 
 - `npm run look` builds castro and takes pictures of its terminal UI into `.build/look`, each scene of `test/look/scenes.ts` played by the built castro with a model that answers from a script: `npm run look -- turn ask --theme all --size 64x24`, with `--list` for the scenes.
+  The themes are the shared ones, as in Casterm, and `rose-pine`, another terminal's own, which wears Ember as Castro starts.
+- What `src/tui/wearing.ts` does to a terminal shows only in one with colors of its own: the tests' `TerminalSession` has them with `colors`, tells them, and takes others as real ones do.
   Look at the pictures before and after a change; an agent can read them.
   They need Chrome, which draws them, and use Casterm's font where its checkout is beside this one.
 - The look relies on parts of pi that its types keep to themselves, named in `src/agent/look/pi-screen.ts` ([ADR-0028](adr/0028-castro-draws-the-agents-screen-over-an-unforked-pi.md)); when `pi-screen.test.ts` fails after an upgrade of pi, read what changed there before mending the test.

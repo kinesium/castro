@@ -7,7 +7,7 @@ Castro now draws the whole of the agent's screen, in one look, Lamplight: there 
 pi stays as it is, and goes on doing everything but the drawing.
 Castro takes pi's interactive mode as it starts, gives the containers of its screen a render and a mouse handler of its own, and reads the components pi puts in them, a message or a tool's call, as what they hold.
 
-The colors are the terminal's own: three inks between its text and its background, and its blue, yellow, green, red and magenta for what works, asks, is done, failed and is yours, each moved away from the background until it can be read.
+The colors are the terminal's own, which wears one of Castro's themes since [ADR-0034](0034-one-set-of-themes-which-the-terminal-wears.md): three inks between its text and its background, and its blue, yellow, green, red and magenta for what works, asks, is done, failed and is yours, each moved away from the background until it can be read.
 
 ## Considered Options
 
