@@ -1,8 +1,7 @@
-// The scan of pi's session files on a worker thread, so the agent's terminal never stalls on it. The build emits this
-// as an entry of its own beside pi's bundle (build/castro-build-hooks.ts); it imports nothing of pi's.
-import { parentPort, workerData } from "node:worker_threads";
-import type { HistorySettings } from "../settings.ts";
-import { scanSessions } from "./scan.ts";
+// The worker thread that reads pi's session files, so the agent's terminal never stalls on it. The build emits this as
+// an entry of its own beside pi's bundle (build/castro-build-hooks.ts); it imports nothing of pi's.
+import { workerData } from "node:worker_threads";
+import type { SessionWork } from "./scan-in-background.ts";
+import { workOnSessions } from "./session-work.ts";
 
-const { home, sessionsDir, history } = workerData as { home: string; sessionsDir: string; history: HistorySettings };
-parentPort?.postMessage(await scanSessions({ home, sessionsDir, history }));
+await workOnSessions(workerData as SessionWork);

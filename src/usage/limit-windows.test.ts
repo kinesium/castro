@@ -17,6 +17,7 @@ import {
 	windowsFromHeaders,
 	windowsFromKimiUsages,
 	windowsFromUsageEndpoint,
+	windowsThatPassed,
 	writeProviderLimits,
 } from "./limit-windows.ts";
 
@@ -237,7 +238,10 @@ describe("windowsFromCopilotUser", () => {
 			{ kind: "monthly", label: "premium", used: 91.6, resetsAt: reset, length: 31 * 24 * HOUR },
 			{ kind: "monthly", label: "completions", used: 10, resetsAt: reset, length: 31 * 24 * HOUR },
 		]);
-		expect(mainWindows(usage.windows).map((window) => window.label)).toEqual(["premium", "completions"]);
+		expect(mainWindows(usage.windows, { id: "gpt-6" }).map((window) => window.label)).toEqual([
+			"premium",
+			"completions",
+		]);
 	});
 });
 
@@ -271,13 +275,39 @@ describe("windowsFromKimiUsages", () => {
 	});
 });
 
+describe("windowsThatPassed", () => {
+	it("are those that were below a share before, and are not any more", () => {
+		const now = 100 * HOUR;
+		const limits = (used: number, resetsAt = now + HOUR) => ({
+			provider: "anthropic",
+			updated: now,
+			source: "response" as const,
+			windows: [{ kind: "session" as const, label: "5h", used, resetsAt, length: SESSION_WINDOW_MS }],
+		});
+		const passed = (before: Parameters<typeof windowsThatPassed>[0], after: number) =>
+			windowsThatPassed(before, limits(after), 80, now).length;
+		expect(passed(limits(79), 80)).toBe(1);
+		expect(passed(limits(80), 81)).toBe(0);
+		expect(passed(limits(20), 79)).toBe(0);
+		// Nothing was known of it, or what was known has reset since.
+		expect(passed(undefined, 90)).toBe(0);
+		expect(passed(limits(95, now - 1), 85)).toBe(1);
+	});
+});
+
 describe("mainWindows", () => {
-	it("are the 5-hour and weekly windows, without the scoped ones", () => {
+	it("are the 5-hour and weekly windows, and the model's own week where that is closer to running out", () => {
 		const windows: LimitWindow[] = [
 			{ kind: "session", label: "5h", used: 1 },
 			{ kind: "weekly", label: "week", used: 2 },
 			{ kind: "weekly-scoped", label: "Fable", used: 3 },
 		];
-		expect(mainWindows(windows).map((window) => window.label)).toEqual(["5h", "week"]);
+		const labels = (id: string, of = windows) => mainWindows(of, { id }).map((window) => window.label);
+		expect(labels("claude-opus-5-6")).toEqual(["5h", "week"]);
+		expect(labels("claude-fable-5")).toEqual(["5h", "week", "Fable"]);
+		expect(labels("claude-fable-5", [...windows.slice(0, 1), { kind: "weekly", label: "week", used: 3 }])).toEqual([
+			"5h",
+			"week",
+		]);
 	});
 });

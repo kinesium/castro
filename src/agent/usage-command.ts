@@ -1,10 +1,12 @@
 // /usage in the agent: the limit windows of every subscription account you are logged in to, whatever the provider, by
-// the account's name, over the agent's transcript, asked afresh from each provider's usage endpoint as it opens. An
-// account the folder's list does not name shows what other agents learned, since no agent here uses its login.
+// the account's name, over the agent's transcript, asked afresh from each provider's usage endpoint as it opens, and
+// what all your sessions used lately. An account the folder's list does not name shows what other agents learned, since
+// no agent here uses its login.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { readProviderLimits } from "../usage/limit-windows.ts";
 import { type AskOutcome, USAGE_ENDPOINTS } from "../usage/usage-endpoints.ts";
-import { type UsageEntry, type UsageSource, UsageView, usageLines } from "../usage/usage-view.ts";
+import { type FileUsageSource, fileUsageSource } from "../usage/usage-source.ts";
+import { type UsageEntry, UsageView, usageLines } from "../usage/usage-view.ts";
 import { accountNameOf, knownAccounts, serviceOf } from "./accounts/known-accounts.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
 import { limitsModel } from "./routed-model.ts";
@@ -53,7 +55,8 @@ function unlistedSubscriptions(): { provider: string; name: string; service: str
 }
 
 /** The subscriptions you are logged in to, as the view shows them, asking their providers when told to. */
-function agentUsageSource(ctx: ExtensionContext): UsageSource {
+function agentUsageSource(ctx: ExtensionContext): FileUsageSource {
+	const { used, accountOf, count } = fileUsageSource();
 	const outcomes = new Map<string, AskOutcome>();
 	const changed = new Set<() => void>();
 	const tell = () => {
@@ -91,7 +94,11 @@ function agentUsageSource(ctx: ExtensionContext): UsageSource {
 			);
 			return [...usable, ...unlisted];
 		},
+		used,
+		accountOf,
+		count,
 		refresh: (force) => {
+			void count().then(tell);
 			for (const provider of subscriptionProviders(ctx)) {
 				const asked = refreshUsage(ctx, provider, force ? 0 : VIEW_STALE_MS);
 				void asked.then((outcome) => {
@@ -114,12 +121,13 @@ function agentUsageSource(ctx: ExtensionContext): UsageSource {
 
 export function usageCommand(pi: ExtensionAPI): void {
 	pi.registerCommand("usage", {
-		description: "The limit windows of every subscription you are logged in to, whatever the provider",
+		description: "Your subscriptions' limit windows, and what your sessions used by day, project, task and model",
 		handler: async (_args, ctx) => {
 			const source = agentUsageSource(ctx);
 			if (ctx.mode !== "tui") {
-				await Promise.all(subscriptionProviders(ctx).map((provider) => refreshUsage(ctx, provider, VIEW_STALE_MS)));
-				ctx.ui.notify(usageLines(source.entries(), Date.now()).join("\n"), "info");
+				const asked = subscriptionProviders(ctx).map((provider) => refreshUsage(ctx, provider, VIEW_STALE_MS));
+				await Promise.all([source.count(), ...asked]);
+				ctx.ui.notify(usageLines(source, Date.now()).join("\n"), "info");
 				return;
 			}
 			await showOwnOverlay(() =>

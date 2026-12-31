@@ -148,9 +148,10 @@ The folders of a major version no installed version runs any more are removed: y
   Running Castro in the home folder reads `~/.castro` as that folder, so Castro's own files there must not use the names pi reads, such as `settings.json`, `skills` or `extensions`.
 - Castro's settings live in `~/.castro/config.toml`, TOML since you read and edit it, and unlike pi's `settings.json` in name, and hold only what you change from Castro's defaults: the handoff threshold, whether handoffs are automatic, the idle handoff's size, how close to a limit a run hands off, whether runs hold and keep the Mac awake, how many months the history index keeps, how long session files are kept, and the account lists, which `/login` and `/account` also write, changing only those lines.
   Settings per project wait until there is a need for them, when a project's `.castro/config.toml` can add them.
-  The handoff's settings are `automatic`, `threshold`, `idle-threshold` and `near-limit` in its `[handoff]` table, the runs' `hold-at-limit`, `hold-at-failure` and `keep-awake` in its `[runs]` table, the history's `index-months` and `delete-sessions-after-months` in its `[history]` table, and the account lists in its `[accounts]` table, `default` and one key per folder, such as `"~/projects/work"`; Castro writes the file with only comments naming each setting and its default when it is missing, each session reads it as it starts, and a key it does not know or a value of the wrong kind shows a warning and keeps that setting's default.
+  The handoff's settings are `automatic`, `threshold`, `idle-threshold` and `near-limit` in its `[handoff]` table, the runs' `hold-at-limit`, `hold-at-failure` and `keep-awake` in its `[runs]` table, the history's `index-months` and `delete-sessions-after-months` in its `[history]` table, the usage's `warn-at` and `warn-task-spend` in its `[usage]` table, and the account lists in its `[accounts]` table, `default` and one key per folder, such as `"~/projects/work"`; Castro writes the file with only comments naming each setting and its default when it is missing, each session reads it as it starts, and a key it does not know or a value of the wrong kind shows a warning and keeps that setting's default.
 - Tasks, notes, rules and memory are kalfa's, in its own folders under `~/.local/share/kalfa`, which Castro never reads or writes itself; `~/.castro/kalfa.json` holds whether Castro works by it, and when what Castro kept before was moved in.
-- Indexes and history are SQLite, through Node's built-in `node:sqlite`, so they add no dependency: the session index, `~/.castro/session-index.db`, with each session's line for briefings and the history index's words, and usage.
+- Indexes and history are SQLite, through Node's built-in `node:sqlite`, so they add no dependency: the session index, `~/.castro/session-index.db`, with each session's line for briefings and the history index's words; and the usage history, `~/.castro/usage/history.db`.
+  The session index is only read again from the session files as its shape changes, while the usage history also has what sessions used whose files are deleted.
 - Each project has its own folder under `~/.castro/projects`, holding its handoffs, created only when there is something to keep in it.
   It is named after the repository with 8 hex digits of the SHA-256 of the project's identity, such as `shop-3f9a1c2e`, and records that identity in a `project.json`, with the main checkout an agent last found it in, from which the orchestrator finds its checkouts.
   An origin URL is compared without its scheme, user, `.git` suffix or letter case, so `git@github.com:org/repo.git` and `https://github.com/org/repo` are one project.
@@ -459,9 +460,9 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 ## Usage
 
 - Castro tracks two kinds of numbers: limit windows for subscription accounts, and tokens and cost for API-key accounts.
-  Limit windows come from the limit information providers return with each response, and from their usage endpoints where they exist; spend is recorded from every request.
+  Limit windows come from the limit information providers return with each response, and from their usage endpoints where they exist; tokens and cost are counted from pi's session files, which have them for every request.
 - The message box shows the current account and how full the context is against the handoff threshold, and the foot its limit windows, with when the next one begins anew.
-  Until the rest of usage comes in Phase 6, those are the 5-hour and weekly windows, or else the monthly ones, of the session's account, or under a virtual model the account of the model that answered last, when it is a subscription login: each a bar with the share used, and the time already gone in the window drawn lighter behind it, so a bar past it says you use the window faster than it lasts.
+  Those are the 5-hour and weekly windows, and the week of the model's own family where that is closer to running out, or else the monthly ones, of the session's account, or under a virtual model the account of the model that answered last, when it is a subscription login: each a bar with the share used, and the time already gone in the window drawn lighter behind it, so a bar past it says you use the window faster than it lasts.
   A session on an API key has what it cost there instead, and with room for it, both say how many tokens the context holds and the session took, with its cache reads and writes and the latest prompt's cache hit rate.
   The message box adds pi's (auto) to how full the context is while its auto-compaction is what would renew it.
 - Agents read the limit windows from the headers of every response: Anthropic's `anthropic-ratelimit-unified-5h-*` and `-7d-*` on a subscription login, and Codex's `x-codex-primary-*` and `x-codex-secondary-*` where its responses still carry them.
@@ -479,7 +480,15 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 - `/usage` shows the limit windows of every subscription account you are logged in to, whatever the provider, by the account's name beside its provider, over the agent's transcript: each with its plan where the provider tells it, a meter per window, the time already gone in it behind the bar and when it resets, how old the numbers are, and why a subscription has none, as for a provider without a usage endpoint.
   It asks each provider whose numbers are more than a minute old as it opens, `r` asks all of them again, and outside the interactive mode it prints them as text.
 - The `/model` picker shows every listed account with what is left and when it resets.
-- Phase 6 adds `castro usage`, a dashboard with history by provider, account, project and task, by day and week, with limit windows and API spend side by side, grown from `/usage`, and warnings, for example when an account passes 80% of a limit window or a task's API spend passes an amount you set.
+- Below the limit windows, `/usage` shows what all your sessions used: a column for each of the last 14 days or 12 weeks, and what it went to, by project, task, account or model, for all of them or the one you go to with ← and →.
+  `castro usage` shows the same full screen in any terminal, where it can stay open and counts anew every minute, but asks no provider, since only an agent has your logins; `--list` prints it as text.
+  - Costs are at the providers' prices for their APIs, as pi counts them for each request, and say what of it was paid so, by accounts with an API key; for a subscription they only say what its use would have cost.
+  - It is counted from the session files, so it goes back as far as they do: each answer, the refreshes that keep a prompt cache warm, scouts, side questions and the summaries of compaction.
+    A fork's copies of the session it comes from count once, and what a session used stays counted when its file is deleted.
+  - Counting reads only what the files gained since the last time, on a worker thread, and only when somebody looks or a task's cost is to be warned of: 1.5 GB took 2 s the first time, and nothing to speak of after that.
+- An agent warns as it learns that an account has passed 80% of one of its limits, `warn-at`, which only the one that learned it says, and in Casterm wherever you are.
+  With `warn-task-spend` it also warns once a task has cost more dollars than that on accounts with an API key, over all its sessions.
+- Casterm's sidebar shows, for each account its agents run on, the limit that is closest to running out, which every agent reports with its state.
 
 ## Keys
 
@@ -527,15 +536,10 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 ## Build plan
 
 Each phase is built whole and ends with its tests passing.
-Built are the `castro` command on a pinned pi with import, releases and the look; handoffs, briefings and history; accounts per project, checkpoints, review and ask before editing; Castro in Casterm; and Castro as a harness of kalfa, which has the tasks, notes, rules and memory that Castro kept itself before ([ADR-0031](adr/0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md)).
+Built are the `castro` command on a pinned pi with import, releases and the look; handoffs, frozen sessions, briefings and history; accounts per project, checkpoints, review and ask before editing; usage by day, project, task, account and model; runs that hold for what passes; Castro in Casterm; and Castro as a harness of kalfa, which has the tasks, notes, rules and memory that Castro kept itself before ([ADR-0031](adr/0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md)).
 The editor, the keymap, running and debugging were built too, and went to Casterm ([ADR-0030](adr/0030-castro-is-the-harness-alone.md)).
 So was `castro acp`, for Zed, JetBrains' IDEs and other clients of the Agent Client Protocol, which is left out: the work is done in Casterm, where Castro has its own screen.
 It is kept on the branch `acp`, for when Casterm or another client is to draw the conversation itself.
-
-### Phase 6: accounts and usage
-
-- Recording usage, the window closest to running out in the foot and Casterm's sidebar, the `castro usage` dashboard and warnings.
-- Frozen sessions with `/freeze`, and what keeping them warm costs, in `/freeze`, the foot and the dashboard.
 
 ### Phase 7: several agents
 

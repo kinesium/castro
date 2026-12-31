@@ -10,13 +10,14 @@ export type Route =
 	| "doctor"
 	| "sessions"
 	| "history"
+	| "usage"
 	| "note"
 	| "kalfa"
 	| "current-step"
 	| "pi";
 
 /** Castro's own commands, each routed by its name. */
-const COMMANDS = ["update", "rollback", "import", "doctor", "sessions", "history", "note", "kalfa"] as const;
+const COMMANDS = ["update", "rollback", "import", "doctor", "sessions", "history", "usage", "note", "kalfa"] as const;
 
 export function routeCommand(args: readonly string[]): Route {
 	const [first] = args;

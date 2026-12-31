@@ -47,6 +47,14 @@ function notify(): void {
 	for (const listener of listeners) listener();
 }
 
+type LimitsLearned = (before: ProviderLimits | undefined, after: ProviderLimits) => void;
+let limitsLearned: LimitsLearned | undefined;
+
+/** Hears what this agent itself learns of an account's limits, with what all agents knew before. */
+export function onLimitsLearned(listener: LimitsLearned): void {
+	limitsLearned = listener;
+}
+
 /** Watches the shared folder, so what other agents learn shows here too. */
 function watchShared(): void {
 	if (watcher) return;
@@ -93,6 +101,7 @@ function learnFromResponse(provider: string, status: number, headers: Record<str
 	}
 	if (limited) next = withLimit(next, limited.limited, limited.until);
 	writeProviderLimits(next, home);
+	limitsLearned?.(known, next);
 	notify();
 }
 
@@ -158,6 +167,7 @@ export function refreshUsage(ctx: ExtensionContext, provider: string, staleMs = 
 	if (piRunsOffline() || !hasSubscription(ctx, provider)) return Promise.resolve({ learned: false, why: "no login" });
 	const running = asking.get(provider);
 	if (running) return running;
+	const before = readProviderLimits(provider, home);
 	const ask = askUsageEndpoint({
 		home,
 		provider,
@@ -167,7 +177,11 @@ export function refreshUsage(ctx: ExtensionContext, provider: string, staleMs = 
 		staleMs,
 	})
 		.then((outcome) => {
-			if (outcome.learned) notify();
+			const after = outcome.learned ? readProviderLimits(provider, home) : undefined;
+			if (after) {
+				limitsLearned?.(before, after);
+				notify();
+			}
 			return outcome;
 		})
 		.catch((error: Error): AskOutcome => {

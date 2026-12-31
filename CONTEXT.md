@@ -150,6 +150,10 @@ _Avoid_: allowlist, pool
 **Default account list**:
 The account list of every folder that has none of its own, which starts with the accounts you had before lists existed.
 
+**Usage history**:
+What your sessions used of each model, by day, project and task, counted from their files, with what it costs at the providers' API prices: `castro usage`, and `/usage` in the agent, below the limit windows.
+_Avoid_: spend (only what accounts with an API key pay is spent), statistics
+
 **Limit window**:
 A provider's allowance for an account over a period, such as Claude's 5-hour and weekly limits, which resets at a known time.
 _Avoid_: quota, rate limit

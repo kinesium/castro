@@ -25,6 +25,7 @@ import { sessionsCommand } from "./sessions-command.ts";
 import { tasksInterface } from "./tasks.ts";
 import { usageCommand } from "./usage-command.ts";
 import { trackUsage } from "./usage-tracking.ts";
+import { usageWarnings } from "./usage-warnings.ts";
 
 /** Castro's code inside pi, written as an ordinary pi extension (ADR-0014). */
 export function castroExtension(pi: ExtensionAPI): void {
@@ -41,6 +42,7 @@ export function castroExtension(pi: ExtensionAPI): void {
 	checkpointTurns(pi);
 	secondWriter(pi);
 	trackUsage(pi);
+	usageWarnings(pi);
 	castroLook(pi);
 	sessionsCommand(pi);
 	usageCommand(pi);

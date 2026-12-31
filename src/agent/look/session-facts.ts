@@ -2,7 +2,13 @@
 // and the limit windows of its subscription. They are drawn many times a second while something moves, so what they
 // say is gathered a few times a second at most.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type LimitWindow, mainWindows, readProviderLimits, windowAt } from "../../usage/limit-windows.ts";
+import {
+	type LimitWindow,
+	mainWindows,
+	readProviderLimits,
+	tightestWindow,
+	windowAt,
+} from "../../usage/limit-windows.ts";
 import { SUBSCRIPTION_KEY_SERVICES } from "../../usage/usage-endpoints.ts";
 import { accountNameOf, serviceOf } from "../accounts/known-accounts.ts";
 import { handoffLimit } from "../handoff.ts";
@@ -36,6 +42,8 @@ export interface SessionFacts {
 	tokens: string[];
 	/** The limit windows of a subscription. */
 	windows: LimitWindow[];
+	/** The one of them that is closest to running out. */
+	tightest: LimitWindow | undefined;
 }
 
 /**
@@ -153,7 +161,13 @@ export class Facts {
 		].join(" ");
 		const size =
 			model && usage && limit && `${usage.tokens === null ? "?" : tokensText(usage.tokens)}/${tokensText(limit)}`;
-		const windows = isSubscription && limited ? mainWindows(readProviderLimits(limited.provider)?.windows ?? []) : [];
+		const known = isSubscription && limited ? readProviderLimits(limited.provider)?.windows : undefined;
+		const windows = limited
+			? mainWindows(
+					(known ?? []).map((window) => windowAt(window, now)),
+					limited,
+				)
+			: [];
 		return {
 			model: {
 				id: model?.id ?? "no model",
@@ -166,7 +180,8 @@ export class Facts {
 			},
 			...(cost > 0 && !isSubscription ? { cost } : {}),
 			tokens: [...(size ? [size] : []), ...(took ? [took] : [])],
-			windows: windows.map((window) => windowAt(window, now)),
+			windows,
+			tightest: tightestWindow(windows),
 		};
 	}
 }

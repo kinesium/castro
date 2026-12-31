@@ -17,6 +17,10 @@ const CASTRO_COMMANDS: readonly [string, string][] = [
 		"Search what this project's sessions said and ran, or with --all every project's, and how to resume each",
 	],
 	[
+		"usage [--list]",
+		"Your subscriptions' limit windows, and what your sessions used by day and week, project, task, account and model",
+	],
+	[
 		"note [--general] [<text>]",
 		"Keep a note for this project, or for every one; without text, write it in your $EDITOR",
 	],
@@ -35,7 +39,7 @@ export function castroHelp(text: string): string | undefined {
 	);
 	return text
 		.replace(line, castroLines.join("\n"))
-		.replace(PI_COMMAND_HELP_LINE, "$1update/rollback/import/sessions/history/note/kalfa/doctor/");
+		.replace(PI_COMMAND_HELP_LINE, "$1update/rollback/import/sessions/history/usage/note/kalfa/doctor/");
 }
 
 /** Rewrites pi's help as pi prints it, for the rest of this process, which pi ends once its help is printed. */

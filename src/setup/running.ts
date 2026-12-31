@@ -6,8 +6,13 @@ import { join, relative, sep } from "node:path";
 import { processCommand, processExists } from "../processes.ts";
 import { type InstallLayout, installLayout } from "./install-layout.ts";
 
-/** The process title every castro sets, by which a recorded pid is told from an unrelated process that reused it. */
+/** The process title of every agent, by which a recorded pid is told from an unrelated process that reused it. */
 export const PROCESS_TITLE = "castro";
+
+/** The title of a castro that shows a screen of its own, as castro usage does, which is no agent to a terminal. */
+export function screenTitle(name: string): string {
+	return `${PROCESS_TITLE} ${name}`;
+}
 
 /** The installed version this process runs, from the path of the castro.js it was started with. */
 export function installedVersionOfThisProcess(
@@ -75,5 +80,7 @@ export function runningVersions(layout: InstallLayout): Set<string> {
 
 /** Whether a pid is a live castro, rather than gone or another program that reused it. */
 function isRunningCastro(pid: number): boolean {
-	return processExists(pid) && processCommand(pid) === PROCESS_TITLE;
+	if (!processExists(pid)) return false;
+	const command = processCommand(pid);
+	return command === PROCESS_TITLE || command?.startsWith(screenTitle("")) === true;
 }

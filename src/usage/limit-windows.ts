@@ -2,7 +2,7 @@
 // used, and when each resets. They come from the limit information providers return with each response, and from the
 // providers' usage endpoints, and every agent shares what it last learned, in ~/.castro/usage/limit-windows, one file
 // per provider, so every agent, the orchestrator and /usage show the same numbers.
-import { readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomically } from "../atomic-write.ts";
@@ -61,6 +61,21 @@ export function readProviderLimits(provider: string, home: string = homedir()): 
 	}
 }
 
+/** What agents learned of every subscription that has windows. */
+export function allProviderLimits(home: string = homedir()): ProviderLimits[] {
+	let entries: string[];
+	try {
+		entries = readdirSync(limitWindowsDir(home));
+	} catch {
+		return [];
+	}
+	return entries
+		.filter((entry) => entry.endsWith(".json"))
+		.flatMap((entry) => readProviderLimits(entry.slice(0, -".json".length), home) ?? [])
+		.filter((limits) => limits.windows.length > 0)
+		.sort((a, b) => a.provider.localeCompare(b.provider));
+}
+
 export function writeProviderLimits(limits: ProviderLimits, home: string = homedir()): void {
 	writeFileAtomically(limitsFile(limits.provider, home), `${JSON.stringify(limits, null, "\t")}\n`);
 }
@@ -86,10 +101,31 @@ export function mergeWindows(known: readonly LimitWindow[], learned: readonly Li
 
 const KIND_ORDER: Record<WindowKind, number> = { session: 0, weekly: 1, "weekly-scoped": 2, monthly: 3, other: 4 };
 
-/** The windows a status line shows for a provider: its 5-hour and weekly ones, or else its monthly ones. */
-export function mainWindows(windows: readonly LimitWindow[]): LimitWindow[] {
+/**
+ * The windows a status line shows for a model: its account's 5-hour and weekly ones, or else the monthly ones, and the
+ * week of the model's own family where that is closer to running out than the account's.
+ */
+export function mainWindows(windows: readonly LimitWindow[], model: { id: string; name?: string }): LimitWindow[] {
 	const main = windows.filter((window) => window.kind === "session" || window.kind === "weekly");
-	return main.length > 0 ? main : windows.filter((window) => window.kind === "monthly");
+	if (main.length === 0) return windows.filter((window) => window.kind === "monthly");
+	const week = main.find((window) => window.kind === "weekly")?.used ?? 0;
+	const own = windows.filter(
+		(window) => window.kind === "weekly-scoped" && window.used > week && counts(window, model),
+	);
+	return [...main, ...own];
+}
+
+/** The windows that passed a share in percent since what was known of them before, if anything was. */
+export function windowsThatPassed(
+	before: ProviderLimits | undefined,
+	after: ProviderLimits | undefined,
+	share: number,
+	now: number,
+): LimitWindow[] {
+	return (after?.windows ?? []).filter((window) => {
+		const known = before?.windows.find(({ kind, label }) => kind === window.kind && label === window.label);
+		return known && windowAt(known, now).used < share && windowAt(window, now).used >= share;
+	});
 }
 
 function byKind(a: LimitWindow, b: LimitWindow): number {

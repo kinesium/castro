@@ -59,9 +59,9 @@ export function footRows(look: Look, facts: FootFacts, wide: number): Row[] {
 		...counted("background", background, `▸ ${background} in the background`, tones.muted, 2),
 		...(known?.tokens ?? []).map((tokens, index) => ({ line: [run(tokens, tones.faint), air], rank: 8 + index })),
 		...(known?.cost ? [{ line: [run(`$${known.cost.toFixed(2)}`, tones.muted), air], rank: 5 }] : []),
-		...(known?.windows ?? []).map((window, index) => ({
+		...(known?.windows ?? []).map((window) => ({
 			line: [...meter(look, window), air],
-			rank: index === 0 ? 2 : 4,
+			rank: window === known?.tightest ? 2 : 4,
 		})),
 	];
 	const rows = [between(left, right, wide)];

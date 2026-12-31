@@ -2,13 +2,13 @@
 // every project's open tasks, which kalfa says. It watches their folders, and checks every second for agents that are
 // gone, which leave no event; each read asks only whether the agents' pids exist, and which castro has each pid is
 // confirmed in the background. kalfa is asked again as its files change, and now and then.
-import { mkdirSync, readdirSync, watch } from "node:fs";
+import { mkdirSync, watch } from "node:fs";
 import { homedir } from "node:os";
 import { usesKalfa } from "../kalfa/choice.ts";
 import { log } from "../log.ts";
 import { loadTasks } from "../tasks/tasks.ts";
 import { watchKalfa } from "../tasks/watch.ts";
-import { limitWindowsDir, type ProviderLimits, readProviderLimits } from "../usage/limit-windows.ts";
+import { allProviderLimits, limitWindowsDir } from "../usage/limit-windows.ts";
 import { confirmOpenSessions, openSessions, openSessionsDir } from "./open-sessions.ts";
 import type { SessionsSource } from "./sessions-view.ts";
 import { projectTasks } from "./task-start.ts";
@@ -19,24 +19,10 @@ const TASKS_SWEEP_MS = 60_000;
 /** How long the source gathers file events before it reads again, as one write raises several. */
 const SETTLE_MS = 40;
 
-export function providerLimits(home: string = homedir()): ProviderLimits[] {
-	let entries: string[];
-	try {
-		entries = readdirSync(limitWindowsDir(home));
-	} catch {
-		return [];
-	}
-	return entries
-		.filter((entry) => entry.endsWith(".json"))
-		.flatMap((entry) => readProviderLimits(entry.slice(0, -".json".length), home) ?? [])
-		.filter((limits) => limits.windows.length > 0)
-		.sort((a, b) => a.provider.localeCompare(b.provider));
-}
-
 export function fileSessionsSource(home: string = homedir()): SessionsSource {
 	return {
 		sessions: () => openSessions(home),
-		limits: () => providerLimits(home),
+		limits: () => allProviderLimits(home),
 		tasks: projectTasks,
 		watch(changed) {
 			let stopped = false;

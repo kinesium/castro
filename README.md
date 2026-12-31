@@ -54,7 +54,7 @@ An agent already open says when another version becomes current; `/restart` star
 
 - `castro sessions`, or `/sessions` in the agent, shows every open session, those waiting for you first, to go to one, stop it or send it a message, and every open task no session works on, to start an agent on it.
 - Each folder of projects, such as `~/projects/work`, has a list of the accounts it may use, and the agent offers no other; `/model` lists the models under each and moves the session to another, also in the middle of a run that holds at a limit.
-- `/usage` shows the limit windows of every subscription you are logged in to.
+- `/usage` shows the limit windows of every subscription you are logged in to, and what your sessions used by day and week, by project, task, account and model; `castro usage` shows the same in any terminal. An agent warns as an account passes 80% of a limit.
 
 **At hand**
 
