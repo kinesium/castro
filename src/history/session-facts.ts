@@ -4,7 +4,7 @@
 // grow, and handoffs and compaction, which read the live session. Its state is plain JSON and every list in it is
 // capped, so a scan picks up where the last one stopped, and nothing grows with a session's length.
 import { isAbsolute, relative, sep } from "node:path";
-import { trailingLocationLine } from "../agent/location-line.ts";
+import { messageParts } from "../agent/added-lines.ts";
 import { oneLine } from "../agent/session-state.ts";
 import {
 	BACKGROUND_MESSAGE,
@@ -101,11 +101,9 @@ export function textOf(content: unknown): string {
 		.join("\n");
 }
 
-/** A prompt as a title: its first line, without the location line Castro added. */
+/** A prompt as a title: its first line, without the lines Castro added. */
 export function promptTitle(text: string): string | undefined {
-	const location = trailingLocationLine(text);
-	const prompt = location ? text.slice(0, text.lastIndexOf(location)) : text;
-	return oneLine(prompt, MAX_TITLE) || undefined;
+	return oneLine(messageParts(text).own, MAX_TITLE) || undefined;
 }
 
 /** A tool call's arguments, which some providers keep as a JSON string. */

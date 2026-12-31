@@ -39,9 +39,9 @@ import { Prose } from "../../tui/prose.ts";
 import { shellLine } from "../../tui/shell.ts";
 import { lasted } from "../../tui/times.ts";
 import { mixed, type Tones } from "../../tui/tones.ts";
+import { messageParts } from "../added-lines.ts";
 import { rejectedWith } from "../file-tools.ts";
 import { linked, linkedTo } from "../links.ts";
-import { trailingLocationLine } from "../location-line.ts";
 import type { Note } from "./noted.ts";
 import { burning, GUTTER, goneDark, many, marked, measure, Part, partId, rowsOf, under, type View } from "./part.ts";
 import { type AssistantMessage, dataOf } from "./pi-screen.ts";
@@ -140,10 +140,9 @@ export class YouPart extends Part {
 		const arrived = isNew ? view.motion.settled(`you:${this.#id}`, this.#id, 900, true) : 1;
 		const bar = ramp(tones.text, tones.accent)(arrived);
 		const light = (share: number) => mixed(tones.ground, tones.accent, share * (1 + 1.2 * (1 - arrived)));
-		const location = trailingLocationLine(this.#data.text);
-		const said = location ? this.#data.text.slice(0, -location.length).trimEnd() : this.#data.text;
+		const { own, reverted, location } = messageParts(this.#data.text);
 		const lines = this.#text
-			.lines(view, said, measure(view.width), () => ({
+			.lines(view, own, measure(view.width), () => ({
 				isTyped: true,
 				transform: view.transform("user", () => false, { messageId, timestamp }),
 			}))
@@ -152,9 +151,11 @@ export class YouPart extends Part {
 		const barred = lines.map((line) => [mark("▌", bar), mark(" "), ...line]);
 		// The light goes on past the words, and just ends where the page does.
 		const rows = inLight(barred, light, 0.3, 0.16).map((line) => row(cut([mark(" "), ...line], view.width, "")));
-		// Where you were in the editor goes with it, but is not what you said.
-		if (location)
-			rows.push(row(under(linked([run(location.replace(/^Editor: /, "in the editor: "), tones.faint)], view.link))));
+		// What goes with it is not what you said.
+		for (const added of [reverted && `reverted: ${reverted}`, location?.replace(/^Editor: /, "in the editor: ")]) {
+			const lines = added ? wrapped([run(added, tones.faint)], measure(view.width)) : [];
+			rows.push(...lines.map((line) => row(under(linked(line, view.link)))));
+		}
 		return rows;
 	}
 }

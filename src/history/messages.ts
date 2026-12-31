@@ -5,7 +5,7 @@
 // It imports nothing of pi's, as the scan runs it on a worker thread.
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
-import { trailingLocationLine } from "../agent/location-line.ts";
+import { messageParts } from "../agent/added-lines.ts";
 import { BACKGROUND_MESSAGE, type BackgroundEndDetails, HANDOFF_MESSAGE } from "./entries.ts";
 import { argumentsOf, isObject, type Json, textOf, timeOf } from "./session-facts.ts";
 
@@ -48,11 +48,9 @@ function shortArguments(args: Json): string[] {
 	return values;
 }
 
-/** Your message's text, without the location line Castro added. */
+/** Your message's text, without the lines Castro added. */
 function yourText(content: unknown): string {
-	const text = textOf(content);
-	const location = trailingLocationLine(text);
-	return ends(location ? text.slice(0, text.lastIndexOf(location)) : text, MESSAGE_END);
+	return ends(messageParts(textOf(content)).own, MESSAGE_END);
 }
 
 function assistantMessages(content: unknown, base: Pick<HistoryMessage, "entry" | "time">): HistoryMessage[] {

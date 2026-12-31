@@ -10,15 +10,14 @@ import { checkpointedSessions, type LeftOut, type TurnRecord, turnsOfSession } f
 import { earlierTasks } from "../kalfa/earlier.ts";
 import { log } from "../log.ts";
 import type { Task } from "../tasks/tasks.ts";
+import { messageParts, REVERTED_PREFIX } from "./added-lines.ts";
 import { sessionTurns } from "./checkpoint-turns.ts";
-import { LOCATION_PREFIX, trailingLocationLine } from "./location-line.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
 import { type ReviewRow, type ReviewTarget, ReviewView } from "./review-view.ts";
 import { taskSession } from "./task-session.ts";
 import { undoTurn } from "./undo-turn.ts";
 
 /** What a line naming your reverts starts with. */
-export const REVERTED_PREFIX = "Reverted in review: ";
 
 /** The rule that tells the model what the line is, in the cached part of the system prompt. */
 export const REVERTED_GUIDELINE = `A user message may carry a line starting "${REVERTED_PREFIX}", which says what the user reverted of your work in Castro's review since their last message, such as a whole turn or some changes in a file. Do not redo what they reverted unless they ask for it.`;
@@ -260,9 +259,7 @@ export function reviewInterface(pi: ExtensionAPI): void {
 		undone = [];
 		if (!line) return;
 		log("agent", `your message carries what you reverted in review: ${line.slice(REVERTED_PREFIX.length)}`);
-		const location = trailingLocationLine(event.text);
-		if (!location?.startsWith(LOCATION_PREFIX)) return { action: "transform", text: `${event.text}\n\n${line}` };
-		const before = event.text.slice(0, event.text.lastIndexOf(location)).trimEnd();
-		return { action: "transform", text: `${before}\n\n${line}\n\n${location}` };
+		const { own, location } = messageParts(event.text);
+		return { action: "transform", text: [own, line, ...(location ? [location] : [])].join("\n\n") };
 	});
 }
