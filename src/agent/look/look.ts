@@ -23,6 +23,7 @@ import { keySign } from "../../tui/key-signs.ts";
 import { Motion } from "../../tui/motion.ts";
 import { mixed, Paint } from "../../tui/tones.ts";
 import { workspaceRoot } from "../../workspace.ts";
+import { saidNoModel } from "../accounts/known-accounts.ts";
 import { rememberTui } from "../agent-tui.ts";
 import { linkerFor, PathResolver } from "../links.ts";
 import { AskPart } from "./ask-part.ts";
@@ -395,7 +396,9 @@ export class Look {
 		screen.showStatus = (message) => {
 			if (!SHOWS_ITSELF.test(message)) this.told("said", message);
 		};
-		screen.showWarning = (message) => this.told("warning", message);
+		screen.showWarning = (message) => {
+			if (!(saidNoModel() && message.includes("No models available."))) this.told("warning", message);
+		};
 		// What the last try failed with, and after how many, is on the page already.
 		screen.showError = (message) => {
 			if (!/^Retry failed after \d+ attempts?:/.test(message)) this.told("error", message);

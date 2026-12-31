@@ -15,7 +15,7 @@ import { isVirtualModel, type Model } from "../routed-model.ts";
 import { accountCommand, loginCommand, logoutCommand } from "./account-commands.ts";
 import { type AccountEntry, AccountsState } from "./accounts-state.ts";
 import { tellFailures } from "./failures.ts";
-import { setKnownAccounts } from "./known-accounts.ts";
+import { sayNoModel, setKnownAccounts } from "./known-accounts.ts";
 import { limitPrompt, pickerOnHold } from "./limit-prompt.ts";
 import {
 	accountModels,
@@ -172,12 +172,15 @@ export async function accountsExtension(pi: ExtensionAPI): Promise<void> {
 		};
 		if (candidates.length === 0) {
 			if (!fromProvider) return;
+			const none =
+				state.entries().length === 0
+					? "You are not logged in yet: /login adds an account, a subscription such as Claude's or ChatGPT's, or an API key."
+					: `No account ${listLabel()} names is logged in, so this session has no model: /login adds one, /account lists one`;
 			say(
-				state.listsReadable
-					? `No account ${listLabel()} names is logged in, so this session has no model: /login adds one, /account lists one`
-					: `${settingsFile()} cannot be read, so Castro uses no account until it is fixed`,
+				state.listsReadable ? none : `${settingsFile()} cannot be read, so Castro uses no account until it is fixed`,
 				"warning",
 			);
+			sayNoModel();
 			return;
 		}
 		const service = fromProvider ? state.serviceOf(fromProvider) : undefined;

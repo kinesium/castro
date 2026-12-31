@@ -12,6 +12,17 @@ import { test } from "./fixtures.ts";
 import { scriptedModel } from "./scripted-model.ts";
 
 describe("accounts", () => {
+	test("are what a session without any says it needs, once and in words of its own", async ({ sandbox }) => {
+		const agent = sandbox.startTerminal([], {});
+		try {
+			await agent.waitForScreen("You are not logged in yet: /login adds an account", STARTUP_MS);
+			await agent.waitForScreen("no model");
+			expect(agent.screen()).not.toContain("No models available");
+		} finally {
+			agent.dispose();
+		}
+	});
+
 	test("start from the logins and keys you had, and a folder's list makes only its accounts usable", async ({
 		sandbox,
 	}) => {
