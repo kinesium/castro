@@ -80,7 +80,8 @@ export function sendScout(sending: Sending): Promise<string> {
 		const own = ["-p", "--mode", "json", ...LEAN, "--tools", tools.join(","), "--model", model];
 		const child = spawn(program.file, [...program.args, ...own, "--system-prompt", INSTRUCTIONS, "--", question], {
 			cwd,
-			env: { ...env, [SCOUT_VARIABLE]: "1" },
+			// It is gone long before a prompt cache that lasts longer, and costs more to write, would be of use to it.
+			env: { ...env, [SCOUT_VARIABLE]: "1", PI_CACHE_RETENTION: "short" },
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 		let last: AssistantMessage | undefined;
