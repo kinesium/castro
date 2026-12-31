@@ -117,6 +117,7 @@ describe("a Castro installed with castro update --from", { timeout: INSTALL_MS +
 		expect(await doctor()).toBe(
 			[
 				"ok  agent search tools: pi's ripgrep and fd are Castro's own",
+				"ok  agent rm: it leaves your home folder and the disk alone",
 				"ok  session history: 0 session files take 0 bytes, and the history index 0 bytes, keeping 12 months of them; Castro never deletes them, as history.delete-sessions-after-months in ~/.castro/config.toml is unset",
 				"ok  kalfa: off, so Castro is a plain agent",
 				"",

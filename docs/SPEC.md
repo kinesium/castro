@@ -140,6 +140,8 @@ The folders of a major version no installed version runs any more are removed: y
 - Castro's settings folder is `~/.castro`; pi's own files (sessions, logins, packages) live in `~/.castro/agent`.
 - Installed versions, the Node, ripgrep and fd they run, and the launcher live in `~/.castro/install`, linked onto the `PATH` from `~/.local/bin/castro`, with what the last check for a newer release found, and when, in `~/.castro/install/release-check.json`, and Sigstore's trust root, which `castro update` checks releases against, in `~/.castro/install/sigstore`.
 - pi's bin folder, `~/.castro/agent/bin`, where pi looks for ripgrep and fd before the `PATH`, holds links to the current version's own, which every install, update and rollback writes, and each start of an agent checks.
+  Beside them is an `rm` that the agent's commands find before the system's, from inside a script too: it refuses to delete whole your home folder, the disk, a folder at the top of either that holds what is nowhere else, or the folder it runs in, says so before anything is gone, and runs the system's `rm` for all else.
+  It keeps a mistake, such as an empty variable in `rm -rf "$folder"/*`, from costing more than its command; a command that names `/bin/rm` goes past it.
 - Each open session's record lives in `~/.castro/open-sessions/<pid>.json`, beside the socket its agent takes the orchestrator's commands on, until the agent quits, or a reader finds it gone ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)); a home folder too long for macOS's 104-byte limit on a socket's path puts the socket under `/tmp/castro-<uid>`, a folder only you can open.
 - The limit windows agents last learned live in `~/.castro/usage/limit-windows`, one file per provider or account, with when the usage endpoint was last asked, so every agent and the orchestrator show the same numbers.
 - The accounts Castro manages live in `~/.castro/accounts.json`: each login's id, the provider it is at and its name, and the ids of accounts you logged out of, which are never given again; a login's credential stays in pi's `auth.json` under its id.
@@ -486,7 +488,7 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
   Its path is resolved to the one macOS keeps on disk, so links and differences in case lead to the same workspace.
 - Shared state (account lists, session records, usage history) lives in files and an SQLite database that every Castro process reads and writes directly, safely alongside the others; tasks and memory are kalfa's, whose commands write them under a lock, a commit each.
 - A command of kalfa takes 90 to 180 ms, so Castro waits for one only as a session's first run starts, 10 seconds at most, and before a command of the agent that one of kalfa's Modules watches; when it fails, Castro says so once and goes on without it.
-- `castro doctor` checks where Castro keeps state that can drift, says what it found, and fixes it: the links that give pi Castro's own ripgrep and fd, the space the session files and the history index take, and which kalfa agents work by, with what its Modules need on the Mac.
+- `castro doctor` checks where Castro keeps state that can drift, says what it found, and fixes it: the links that give pi Castro's own ripgrep and fd, the guard on the agent's `rm`, the space the session files and the history index take, and which kalfa agents work by, with what its Modules need on the Mac.
 
 ## Repository and tooling
 

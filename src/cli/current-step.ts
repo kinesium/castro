@@ -9,7 +9,9 @@ import { pointPackagesAtCastro } from "../agent/package-environment.ts";
 import { usesKalfa } from "../kalfa/choice.ts";
 import { setUpForCastro } from "../kalfa/choosing.ts";
 import { log } from "../log.ts";
+import { castroAgentDir } from "../setup/agent-dir.ts";
 import { leaveOtherTools } from "../setup/earlier-versions.ts";
+import { placeRmGuard } from "../setup/rm-guard.ts";
 import { linkThisVersionsSearchTools } from "../setup/search-tools.ts";
 
 export async function runCurrentStep(): Promise<void> {
@@ -22,6 +24,10 @@ export async function runCurrentStep(): Promise<void> {
 		if (!finding) return;
 		log("agent", finding.message);
 		if (!finding.ok) throw new Error(finding.message);
+	});
+	await step("Guarding the rm of agents", () => {
+		const { ok, message } = placeRmGuard(castroAgentDir());
+		if (!ok) throw new Error(message);
 	});
 	await step("Installing your pi packages", async () => {
 		// As an agent installs them: on this version's npm, into its Node's package folders, with scripts that find
