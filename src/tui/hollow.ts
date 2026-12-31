@@ -88,11 +88,6 @@ function hintLines(tones: Tones, keys: readonly KeyHint[], most: number): Line[]
 	return lines.map((line) => hints(tones, line));
 }
 
-/** The first of a row that is chosen, or the same room before one that is not. */
-export function chooser(tones: Tones, here: boolean, color: Color = tones.accent): Line {
-	return [here ? mark("❯ ", color) : mark("  ")];
-}
-
 export interface SheetOptions {
 	title: string;
 	/** What stands at the right of the title, such as a count, already styled. */
