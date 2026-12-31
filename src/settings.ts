@@ -28,18 +28,18 @@ export interface RunSettings {
 	keepAwake: boolean;
 }
 
-export interface HistorySettings {
-	/** How many months of sessions the history index keeps, by when each was last active. */
-	indexMonths: number;
-	/** How many months session files are kept, by when each was last active; older ones are deleted. Never, when unset. */
-	deleteSessionsAfterMonths?: number;
-}
-
 export interface UsageSettings {
 	/** The share of a limit window, in percent, that an agent warns of as an account passes it. */
 	warnAt: number;
 	/** How many dollars a task may take of accounts with an API key before its agent warns. Never, when unset. */
 	warnTaskSpend?: number;
+}
+
+export interface HistorySettings {
+	/** How many months of sessions the history index keeps, by when each was last active. */
+	indexMonths: number;
+	/** How many months session files are kept, by when each was last active; older ones are deleted. Never, when unset. */
+	deleteSessionsAfterMonths?: number;
 }
 
 export interface LookSettings {
@@ -202,18 +202,14 @@ export function parseSettings(text: string): ReadSettings {
 		throw error;
 	}
 	const problems: string[] = [];
-	const handoff = { ...DEFAULT_SETTINGS.handoff };
-	const runs = { ...DEFAULT_SETTINGS.runs };
-	const history: HistorySettings = { ...DEFAULT_SETTINGS.history };
-	const usage: UsageSettings = { ...DEFAULT_SETTINGS.usage };
-	const look = { ...DEFAULT_SETTINGS.look };
-	const accounts: AccountListSettings = { folders: [] };
+	const settings = structuredClone(DEFAULT_SETTINGS);
+	const { handoff, runs, history, look, accounts } = settings;
 	/** What reads each table's settings, and says what is wrong with one, if anything; the account lists are read apart. */
 	const readers = new Map<string, (key: string, setting: unknown) => string | undefined>([
 		["handoff", (key, setting) => readHandoff(handoff, key, setting)],
 		["runs", (key, setting) => readRuns(runs, key, setting)],
 		["history", (key, setting) => readHistory(history, key, setting)],
-		["usage", (key, setting) => readUsage(usage, key, setting)],
+		["usage", (key, setting) => readUsage(settings.usage, key, setting)],
 		["look", (key, setting) => readLook(look, key, setting)],
 	]);
 	for (const [name, value] of Object.entries(document)) {
@@ -236,7 +232,7 @@ export function parseSettings(text: string): ReadSettings {
 			if (problem) problems.push(`${name}.${key} ${problem}; it keeps its default`);
 		}
 	}
-	return { settings: { handoff, runs, history, usage, look, accounts }, problems };
+	return { settings, problems };
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise. */
