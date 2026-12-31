@@ -56,6 +56,7 @@ An agent already open says when another version becomes current; `/restart` star
 
 **At hand**
 
+- The agent sends scouts for what takes much reading: helpers on a small model that search your project or the web side by side and come back with short answers, so its own context stays for the work.
 - Long commands run in the background, which Down in the empty message box shows and Ctrl+Option+B moves a running command to.
 - In Casterm, the agent finds definitions, usages and errors with the editor's language servers, your messages say where you are in the editor, which Ctrl+Option+Shift+U turns off for a session, and a click with Cmd on a file it names opens it there.
 - Castro draws the whole of the agent's screen in the terminal's own colors; `motion = false` under `[look]` in `~/.castro/config.toml` keeps it still.

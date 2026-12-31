@@ -1,6 +1,7 @@
 // The model of the pictures of Castro's terminal UI (look.ts), loaded into the built castro with -e: it answers with a
 // scene's replies, thinking, text and tool calls, streamed as fast as a model's.
-//   CASTRO_LOOK_SCRIPT  a JSON file of LookReply, one for each request
+//   CASTRO_LOOK_SCRIPT  a JSON file of LookReply, one for each request, and of lists of them for its scouts, by their
+//                       questions
 import { readFileSync } from "node:fs";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -11,7 +12,12 @@ export default function lookExtension(pi: ExtensionAPI): void {
 	if (!path) return;
 	// pi loads its extensions again as it replaces the session; the script goes on where it was.
 	const global = globalThis as { castroLook?: { replies: LookReply[]; next: number } };
-	global.castroLook ??= { replies: JSON.parse(readFileSync(path, "utf8")) as LookReply[], next: 0 };
+	const { replies, scouts } = JSON.parse(readFileSync(path, "utf8")) as {
+		replies: LookReply[];
+		scouts: Record<string, LookReply[]>;
+	};
+	const own = process.env.CASTRO_SCOUT ? (scouts[process.argv.at(-1) ?? ""] ?? []) : replies;
+	global.castroLook ??= { replies: own, next: 0 };
 	const script = global.castroLook;
 	const faux = fauxProvider({
 		provider: "anthropic-look",

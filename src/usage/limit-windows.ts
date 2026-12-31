@@ -70,6 +70,7 @@ export function isLimited(limits: ProviderLimits | undefined, now: number): bool
 	return limits?.limited === true && (limits.limitedUntil === undefined || limits.limitedUntil > now);
 }
 
+/** Forgets what was learned of an account's limits, as you log out of it. */
 export function forgetProviderLimits(provider: string, home: string = homedir()): void {
 	rmSync(limitsFile(provider, home), { force: true });
 }

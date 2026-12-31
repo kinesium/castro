@@ -29,6 +29,7 @@ import {
 } from "../../accounts/registry.ts";
 import { thisBuild } from "../../cli/version.ts";
 import { log } from "../../log.ts";
+import { forgetProviderLimits } from "../../usage/limit-windows.ts";
 import type { AccountsRuntime } from "./accounts-extension.ts";
 import type { AccountEntry } from "./accounts-state.ts";
 import { loginInDialog } from "./login-dialog.ts";
@@ -473,6 +474,7 @@ async function logOut(runtime: AccountsRuntime, ctx: ExtensionContext, entry: Ac
 		writeRegistry(state.registry, state.home);
 		if (state.listsReadable) state.writeLists(withoutInLists(state.lists, entry.name));
 	}, state.home);
+	forgetProviderLimits(entry.id, state.home);
 	log("accounts", `logged out of ${entry.id}`);
 	await runtime.sync(ctx);
 	ctx.ui.notify(`Logged out of ${entry.name}`, "info");

@@ -35,6 +35,11 @@ export interface HistorySettings {
 	deleteSessionsAfterMonths?: number;
 }
 
+export interface ScoutSettings {
+	/** The model scouts run on, by its id; without one it is a small one of the session's own maker. */
+	model?: string;
+}
+
 export interface LookSettings {
 	/** Whether things move: the lamp, what works, and what opens. Without it everything is where it goes at once. */
 	motion: boolean;
@@ -58,6 +63,7 @@ export interface Settings {
 	runs: RunSettings;
 	history: HistorySettings;
 	look: LookSettings;
+	scouts: ScoutSettings;
 	accounts: AccountListSettings;
 }
 
@@ -66,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	runs: { holdAtLimit: true, holdAtFailure: true, keepAwake: true },
 	history: { indexMonths: 12 },
 	look: { motion: true },
+	scouts: {},
 	accounts: { folders: [] },
 };
 
@@ -130,6 +137,11 @@ export function settingsTemplate(): string {
 		"# also suits a slow connection.",
 		`# motion = ${DEFAULT_SETTINGS.look.motion}`,
 		"",
+		"[scouts]",
+		"# The model of the agent's scouts, which read and search for it. Unset, they run on the cheapest of the session's own",
+		"# maker and generation, on the session's account, as Haiku for Opus.",
+		'# model = "claude-sonnet-5-6"',
+		"",
 		`[${ACCOUNTS_TABLE}]`,
 		...ACCOUNTS_COMMENTS,
 		"",
@@ -180,17 +192,15 @@ export function parseSettings(text: string): ReadSettings {
 		throw error;
 	}
 	const problems: string[] = [];
-	const handoff = { ...DEFAULT_SETTINGS.handoff };
-	const runs = { ...DEFAULT_SETTINGS.runs };
-	const history: HistorySettings = { ...DEFAULT_SETTINGS.history };
-	const look = { ...DEFAULT_SETTINGS.look };
-	const accounts: AccountListSettings = { folders: [] };
+	const settings = structuredClone(DEFAULT_SETTINGS);
+	const { handoff, runs, history, look, accounts } = settings;
 	/** What reads each table's settings, and says what is wrong with one, if anything; the account lists are read apart. */
 	const readers = new Map<string, (key: string, setting: unknown) => string | undefined>([
 		["handoff", (key, setting) => readHandoff(handoff, key, setting)],
 		["runs", (key, setting) => readRuns(runs, key, setting)],
 		["history", (key, setting) => readHistory(history, key, setting)],
 		["look", (key, setting) => readLook(look, key, setting)],
+		["scouts", (key, setting) => readScouts(settings.scouts, key, setting)],
 	]);
 	for (const [name, value] of Object.entries(document)) {
 		const read = readers.get(name);
@@ -212,7 +222,7 @@ export function parseSettings(text: string): ReadSettings {
 			if (problem) problems.push(`${name}.${key} ${problem}; it keeps its default`);
 		}
 	}
-	return { settings: { handoff, runs, history, look, accounts }, problems };
+	return { settings, problems };
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise. */
@@ -288,6 +298,14 @@ function readAccountList(accounts: AccountListSettings, key: string, setting: un
 	const names = [...new Set((setting as string[]).map((name) => name.trim()))];
 	if (key === "default") accounts.default = names;
 	else accounts.folders.push({ folder: key, accounts: names });
+	return undefined;
+}
+
+/** Reads one of the scouts' settings; says what is wrong with it, if anything. */
+function readScouts(scouts: ScoutSettings, key: string, setting: unknown): string | undefined {
+	if (key !== "model") return "is not a setting Castro knows";
+	if (typeof setting !== "string" || !setting) return "should be a model's id";
+	scouts.model = setting;
 	return undefined;
 }
 

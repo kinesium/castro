@@ -346,8 +346,13 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 ## Several agents
 
 - Agents you start yourself run side by side, each with its own session and, optionally, its own task.
-- Scouts are hidden, read-only and short-lived, and run on a cheaper model ([ADR-0008](adr/0008-scouts-helpers-and-one-writer-per-workspace.md)).
+- Scouts are hidden, read-only and short-lived, and run on a cheaper model ([ADR-0008](adr/0008-scouts-helpers-and-one-writer-per-workspace.md), [ADR-0035](adr/0035-a-scout-is-a-castro-of-its-own-that-can-only-look.md)).
   They return a short answer, so their searching stays out of the asking agent's context.
+  - The agent's `scout` tool sends up to six at once, each with one question, and answers with what each found; the agent is told to send them where an answer takes reading more than a few files or web pages, and to read itself what it is about to change.
+  - Each is a castro in print mode with pi's tools that only look, `definition` and `usages` in Casterm, and the search tools of a web package you installed; it has none of your project's instructions, tasks and memory, and leaves no session.
+  - They run on the session's account, on the cheapest model of the same maker and generation there, or on `model` under `[scouts]` in `~/.castro/config.toml`, with little thinking.
+  - The page shows a line for each while it is out, with what it does; the step then says how many steps they took, shows why one came back without an answer, and has all their answers once you open it.
+  - Esc calls them back, one is given up after ten minutes, and what they cost counts in the session.
 - Anything that writes code or runs long goes to a worker, a full session of its own in a pane of Casterm, which kalfa's Agents Module starts, prompts and closes through Casterm, in any harness; its result reaches the session that gave it the work as a prompt.
 - Only one agent writes in a workspace at a time.
   A worker has a branch and a worktree of its own.
@@ -530,6 +535,6 @@ It is kept on the branch `acp`, for when Casterm or another client is to draw th
 
 ### Phase 7: several agents
 
-- Scouts, and the offer of a worktree when a second writing agent starts.
+- The offer of a worktree when a second writing agent starts.
 - kalfa's workers in the orchestrator, each under the session that gave it its work.
 - A worktree for every task, as a choice per project, which keeps the main checkout on the default branch, at the cost of an install per worktree; Castro already makes one when you start a task at a path that does not exist.

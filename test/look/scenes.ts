@@ -245,6 +245,30 @@ const LONG: LookReply[] = [
 	{ text: "The caches are gone. The next build starts from nothing, which takes about two minutes longer." },
 ];
 
+const SCOUTS: Record<string, LookReply[]> = {
+	"Where are a key's calls kept, and in what form?": [
+		{ calls: [["grep", { pattern: "seen", path: "src" }]], waitMs: 300 },
+		{ calls: [["read", { path: "src/limit.ts" }]], waitMs: 900 },
+		{
+			text: "In memory, as `seen: number[]` on `Limit` (`src/limit.ts:3`): the time of each call in milliseconds. `allows` filters it by the clock's minute at `src/limit.ts:9` before it counts.",
+		},
+	],
+	"Who calls allows(), and with what clock?": [
+		{ calls: [["grep", { pattern: "allows\\(", path: "." }]], waitMs: 500 },
+		{ calls: [["read", { path: "src/server.ts" }]], waitMs: 1400 },
+		{
+			text: "Only `handle` in `src/server.ts:8`, with `now`, which is `Date.now()` unless a test passes its own.",
+		},
+	],
+	"Which tests cover the limit, and which cases are missing?": [
+		{ calls: [["find", { pattern: "*test*", path: "." }]], waitMs: 700 },
+		{ calls: [["read", { path: "test.js" }]], waitMs: 1600 },
+		{
+			text: "`test.js` covers a key under its limit and one over it.\n\nMissing:\n\n- a burst across the end of a minute\n- two keys at once",
+		},
+	],
+};
+
 export const SCENES: Record<string, Scene> = {
 	start: {
 		replies: TASKS,
@@ -409,6 +433,32 @@ export const SCENES: Record<string, Scene> = {
 			await stage.shot("done");
 			await stage.press("ctrl+o");
 			await stage.wait(600);
+			await stage.shot("open");
+		},
+	},
+	// Scouts on their way, back, and with their answers open.
+	scouts: {
+		replies: [
+			{
+				thinking: "Three things to find out, and none needs what I know. Scouts can look.",
+				text: "I send scouts for what is spread over the project, and read the limit myself.",
+				calls: [["scout", { questions: Object.keys(SCOUTS) }]],
+			},
+			{
+				text: "The limit is kept in `src/limit.ts` and only `handle` calls it, so a sliding window changes one file. No test covers the boundary yet.",
+			},
+		],
+		scouts: SCOUTS,
+		play: async (stage) => {
+			await stage.send("What would a sliding limit touch?");
+			await stage.until("Scouting 3 questions", 20_000);
+			await stage.wait(1500);
+			await stage.shot("out");
+			await stage.until("covers the boundary yet", 30_000);
+			await stage.wait(900);
+			await stage.shot("back");
+			await stage.press("ctrl+o");
+			await stage.wait(500);
 			await stage.shot("open");
 		},
 	},
