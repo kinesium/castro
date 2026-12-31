@@ -4,7 +4,7 @@ import { columnCells, columnLabels, firstDayNeeded, money, type SummaryOptions, 
 
 /** A Wednesday. */
 const NOW = new Date(2026, 11, 30, 15).getTime();
-const accountOf = (provider: string) => ({ name: provider, isPaid: provider === "key" });
+const accountOf = (provider: string) => ({ name: provider, service: provider, isPaid: provider === "key" });
 const options: SummaryOptions = { by: "project", weeks: false, now: NOW, accountOf };
 
 const used = (day: string, cost: number, more: Partial<UsageRow> = {}): UsageRow => ({

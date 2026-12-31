@@ -65,7 +65,7 @@ const used: UsageRow[] = [
 	cacheRead: 1,
 	cacheWrite: 1,
 }));
-const accountOf = (name: string) => ({ name, isPaid: false });
+const accountOf = (name: string) => ({ name, service: "anthropic", isPaid: false });
 
 function view(shown: UsageEntry[] = entries) {
 	const refreshes: boolean[] = [];

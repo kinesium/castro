@@ -57,6 +57,10 @@ export interface UsageViewOptions {
 	close: () => void;
 	/** How many rows the view may take. */
 	height: () => number;
+	/** Whether it takes all of them, however little there is to show. */
+	fills?: boolean;
+	/** Whether its source can ask the providers, as an agent's can. */
+	asks?: boolean;
 	now?: () => number;
 }
 
@@ -164,7 +168,7 @@ export class UsageView implements Component {
 			this.#options.close();
 			return;
 		}
-		if (typed === "r") {
+		if (typed === "r" && this.#options.asks !== false) {
 			this.#options.source.refresh(true);
 			this.#refresh();
 		} else if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
@@ -197,7 +201,7 @@ export class UsageView implements Component {
 					["←→", this.#shown.weeks ? "week" : "day"],
 					["w", this.#shown.weeks ? "days" : "weeks"],
 					["⇥", "by"],
-					["r", "ask again"],
+					...(this.#options.asks === false ? [] : ([["r", "ask again"]] as const)),
 					["esc", "close"],
 				],
 				most: this.#options.height(),
@@ -205,7 +209,8 @@ export class UsageView implements Component {
 			(inner, room) => {
 				const body = this.#body(paint, inner, this.#now());
 				this.#scroll = Math.max(0, Math.min(this.#scroll, body.length + 2 - room));
-				return ["", ...body, ""].slice(this.#scroll, this.#scroll + room);
+				const lines = ["", ...body, ""].slice(this.#scroll, this.#scroll + room);
+				return this.#options.fills ? [...lines, ...Array<string>(room - lines.length).fill("")] : lines;
 			},
 		);
 	}

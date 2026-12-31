@@ -13,6 +13,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** An account as the usage history shows it. */
 export interface UsageAccount {
 	name: string;
+	/** The provider it is at, by pi's id, as anthropic. */
+	service: string;
 	/** Whether what it uses is paid by the token, as with an API key, rather than by a subscription. */
 	isPaid: boolean;
 }

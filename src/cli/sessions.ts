@@ -1,5 +1,4 @@
 // castro sessions: the orchestrator, full screen in any terminal; with --list, one line per open session.
-import { getTerminalColorMode, ProcessTerminal, TuiAltScreen } from "@earendil-works/pi-tui";
 import { log } from "../log.ts";
 import { goToSession, outsideCasterm, sessionActions } from "../sessions/actions.ts";
 import { confirmOpenSessions, openSessions } from "../sessions/open-sessions.ts";
@@ -7,16 +6,10 @@ import { listLines } from "../sessions/overview.ts";
 import { SessionsView } from "../sessions/sessions-view.ts";
 import { fileSessionsSource } from "../sessions/source.ts";
 import { projectTasks } from "../sessions/task-start.ts";
-import { readSettings } from "../settings.ts";
-import { PROCESS_TITLE, recordRunningVersion } from "../setup/running.ts";
 import { loadTasks } from "../tasks/tasks.ts";
-import { standStill } from "../tui/motion.ts";
-import { Paint, tonesOf } from "../tui/tones.ts";
-import { dressTerminal } from "../tui/wearing.ts";
+import { showFullScreen } from "./full-screen.ts";
 
 const USAGE = "Usage: castro sessions [--list]";
-/** How long the terminal has to say what its colors are, before it is taken to be dark. */
-const COLORS_MS = 200;
 
 export async function runSessions(args: string[]): Promise<void> {
 	if (args.includes("--help") || args.includes("-h")) {
@@ -45,66 +38,25 @@ export async function runSessions(args: string[]): Promise<void> {
 
 /** The orchestrator, full screen, until you quit it or go to a session. */
 async function showSessions(): Promise<void> {
-	// It may stay open for long, as in a tab of its own, so an update keeps its version meanwhile.
-	process.title = PROCESS_TITLE;
-	recordRunningVersion();
-	if (!readSettings().settings.look.motion) standStill();
-	dressTerminal();
-	const terminal = new ProcessTerminal();
-	const tui = new TuiAltScreen(terminal, false);
-	let paint = new Paint(tonesOf({}), getTerminalColorMode());
 	let printed: string | undefined;
-	let isClosed = false;
-	let finish: () => void = () => {};
-	const finished = new Promise<void>((resolve) => {
-		finish = resolve;
-	});
-	const view = new SessionsView({
-		source: fileSessionsSource(),
-		actions: sessionActions(
-			async (record) => {
-				const went = await goToSession(record);
-				if (went.there) return { close: true };
-				if (!record.casterm) {
-					// Outside Casterm there is no pane to go to: what resumes it is printed as you leave, to copy.
-					printed = outsideCasterm(record);
-					return { close: true };
-				}
-				return { close: false, said: went.said };
-			},
-			(started) => {
-				// Outside Casterm, the command that starts the agent is printed as you leave, to copy.
-				printed = started.said;
+	const actions = sessionActions(
+		async (record) => {
+			const went = await goToSession(record);
+			if (went.there) return { close: true };
+			if (!record.casterm) {
+				// Outside Casterm there is no pane to go to: what resumes it is printed as you leave, to copy.
+				printed = outsideCasterm(record);
 				return { close: true };
-			},
-		),
-		paint: () => paint,
-		requestRender: () => tui.requestRender(),
-		close: () => finish(),
-		height: () => terminal.rows,
-		fills: true,
-	});
-	tui.setFocus(view);
-	tui.start();
-	// Drawn once the terminal's colors are known, so it does not change color as it opens.
-	void tui
-		.queryTerminalColors({ timeoutMs: COLORS_MS })
-		.then(
-			(colors) => {
-				paint = new Paint(tonesOf(colors), getTerminalColorMode());
-			},
-			() => undefined,
-		)
-		.then(() => {
-			if (isClosed) return;
-			tui.setLayoutRoot(view);
-			tui.requestRender(true);
-		});
+			}
+			return { close: false, said: went.said };
+		},
+		(started) => {
+			// Outside Casterm, the command that starts the agent is printed as you leave, to copy.
+			printed = started.said;
+			return { close: true };
+		},
+	);
 	log("sessions", "opened the orchestrator");
-	await finished;
-	isClosed = true;
-	view.dispose();
-	// Back to the screen as it was, rather than the orchestrator's last frame left in your scrollback.
-	tui.stop({ preserveScreen: true });
+	await showFullScreen("sessions", (screen) => new SessionsView({ ...screen, source: fileSessionsSource(), actions }));
 	if (printed) console.log(printed);
 }

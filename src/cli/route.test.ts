@@ -20,6 +20,7 @@ describe("routeCommand", () => {
 		expect(routeCommand(["doctor"])).toBe("doctor");
 		expect(routeCommand(["sessions"])).toBe("sessions");
 		expect(routeCommand(["history", "--all", "connection reset"])).toBe("history");
+		expect(routeCommand(["usage", "--weeks"])).toBe("usage");
 		expect(routeCommand(["note", "--general", "A dark mode"])).toBe("note");
 		expect(routeCommand(["idea", "A dark mode"])).toBe("note");
 		expect(routeCommand(["__current"])).toBe("current-step");

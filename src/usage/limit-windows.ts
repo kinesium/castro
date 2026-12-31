@@ -2,7 +2,7 @@
 // used, and when each resets. They come from the limit information providers return with each response, and from the
 // providers' usage endpoints, and every agent shares what it last learned, in ~/.castro/usage/limit-windows, one file
 // per provider, so every agent, the orchestrator and /usage show the same numbers.
-import { readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomically } from "../atomic-write.ts";
@@ -59,6 +59,21 @@ export function readProviderLimits(provider: string, home: string = homedir()): 
 	} catch {
 		return undefined;
 	}
+}
+
+/** What agents learned of every subscription that has windows. */
+export function allProviderLimits(home: string = homedir()): ProviderLimits[] {
+	let entries: string[];
+	try {
+		entries = readdirSync(limitWindowsDir(home));
+	} catch {
+		return [];
+	}
+	return entries
+		.filter((entry) => entry.endsWith(".json"))
+		.flatMap((entry) => readProviderLimits(entry.slice(0, -".json".length), home) ?? [])
+		.filter((limits) => limits.windows.length > 0)
+		.sort((a, b) => a.provider.localeCompare(b.provider));
 }
 
 export function writeProviderLimits(limits: ProviderLimits, home: string = homedir()): void {

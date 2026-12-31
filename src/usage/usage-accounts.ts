@@ -23,6 +23,6 @@ export function usageAccounts(home: string = homedir()): (provider: string) => U
 		// A key from the environment or models.json is stored nowhere, and a subscription tells its limits.
 		const isUnstoredKey = !kinds.has(id) && !registry.retired.includes(id) && !readProviderLimits(id, home);
 		const isPaid = (kinds.get(id) === "api_key" || isUnstoredKey) && !SUBSCRIPTION_KEY_SERVICES.has(service);
-		return { name: account?.name ?? id, isPaid };
+		return { name: account?.name ?? id, service, isPaid };
 	};
 }

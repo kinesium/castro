@@ -2,16 +2,11 @@
 // the account's name, over the agent's transcript, asked afresh from each provider's usage endpoint as it opens, and
 // what all your sessions used lately. An account the folder's list does not name shows what other agents learned, since
 // no agent here uses its login.
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { countInBackground } from "../history/scan-in-background.ts";
-import { castroAgentDir } from "../setup/agent-dir.ts";
 import { readProviderLimits } from "../usage/limit-windows.ts";
-import { usageAccounts } from "../usage/usage-accounts.ts";
 import { type AskOutcome, USAGE_ENDPOINTS } from "../usage/usage-endpoints.ts";
-import { UsageHistory, type UsageRow } from "../usage/usage-history.ts";
-import { type UsageEntry, type UsageSource, UsageView, usageLines } from "../usage/usage-view.ts";
+import { type FileUsageSource, fileUsageSource } from "../usage/usage-source.ts";
+import { type UsageEntry, UsageView, usageLines } from "../usage/usage-view.ts";
 import { accountNameOf, knownAccounts, serviceOf } from "./accounts/known-accounts.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
 import { limitsModel } from "./routed-model.ts";
@@ -59,26 +54,11 @@ function unlistedSubscriptions(): { provider: string; name: string; service: str
 		.map((account) => ({ provider: account.id, name: account.name, service: account.serviceName }));
 }
 
-/** Counts what the sessions used since they were last counted. */
-function count(): Promise<void> {
-	const home = homedir();
-	return countInBackground(home, join(castroAgentDir(home), "sessions"));
-}
-
-function usedSince(day: string): UsageRow[] {
-	const history = new UsageHistory();
-	try {
-		return history.since(day);
-	} finally {
-		history.close();
-	}
-}
-
 /** The subscriptions you are logged in to, as the view shows them, asking their providers when told to. */
-function agentUsageSource(ctx: ExtensionContext): UsageSource {
+function agentUsageSource(ctx: ExtensionContext): FileUsageSource {
+	const { used, accountOf, count } = fileUsageSource();
 	const outcomes = new Map<string, AskOutcome>();
 	const changed = new Set<() => void>();
-	let isCounted = false;
 	const tell = () => {
 		for (const listener of changed) listener();
 	};
@@ -114,17 +94,11 @@ function agentUsageSource(ctx: ExtensionContext): UsageSource {
 			);
 			return [...usable, ...unlisted];
 		},
-		// What was counted before shows at once, and the first time there is nothing yet.
-		used: (since) => {
-			const used = usedSince(since);
-			return used.length > 0 || isCounted ? used : undefined;
-		},
-		accountOf: usageAccounts(),
+		used,
+		accountOf,
+		count,
 		refresh: (force) => {
-			void count().then(() => {
-				isCounted = true;
-				tell();
-			});
+			void count().then(tell);
 			for (const provider of subscriptionProviders(ctx)) {
 				const asked = refreshUsage(ctx, provider, force ? 0 : VIEW_STALE_MS);
 				void asked.then((outcome) => {
@@ -152,7 +126,7 @@ export function usageCommand(pi: ExtensionAPI): void {
 			const source = agentUsageSource(ctx);
 			if (ctx.mode !== "tui") {
 				const asked = subscriptionProviders(ctx).map((provider) => refreshUsage(ctx, provider, VIEW_STALE_MS));
-				await Promise.all([count(), ...asked]);
+				await Promise.all([source.count(), ...asked]);
 				ctx.ui.notify(usageLines(source, Date.now()).join("\n"), "info");
 				return;
 			}
