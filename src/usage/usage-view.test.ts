@@ -3,6 +3,8 @@ import { plainLines } from "../../test/support/framed.ts";
 import { resetText } from "../tui/times.ts";
 import { Paint, tonesOf } from "../tui/tones.ts";
 import { SESSION_WINDOW_MS, WEEKLY_WINDOW_MS } from "./limit-windows.ts";
+import { dayOf, type UsageRow } from "./usage-history.ts";
+import { dayName } from "./usage-table.ts";
 import { type UsageEntry, UsageView, usageLines } from "./usage-view.ts";
 
 const HOUR = 3_600_000;
@@ -48,12 +50,31 @@ const entries: UsageEntry[] = [
 	},
 ];
 
+/** What was used on the day of NOW, and some days before. */
+const used: UsageRow[] = [
+	{ project: "/p/shop-0123abcd", task: "tides", model: "opus", ago: 0, cost: 4 },
+	{ project: "/p/blog-0123abcd", task: "lamps", model: "haiku", ago: 2, cost: 6.5 },
+	{ project: "/p/shop-0123abcd", task: "tides", model: "opus", ago: 20, cost: 100 },
+].map(({ ago, ...row }) => ({
+	...row,
+	day: dayOf(NOW - ago * 24 * HOUR),
+	provider: "anthropic-2",
+	requests: 1,
+	input: 1,
+	output: 1,
+	cacheRead: 1,
+	cacheWrite: 1,
+}));
+const accountOf = (name: string) => ({ name, isPaid: false });
+
 function view(shown: UsageEntry[] = entries) {
 	const refreshes: boolean[] = [];
 	let closed = false;
 	const usage = new UsageView({
 		source: {
 			entries: () => shown,
+			used: () => used,
+			accountOf,
 			refresh: (force) => refreshes.push(force),
 			watch: () => () => {},
 		},
@@ -62,7 +83,7 @@ function view(shown: UsageEntry[] = entries) {
 		close: () => {
 			closed = true;
 		},
-		height: () => 30,
+		height: () => 60,
 		now: () => NOW + 2000,
 	});
 	return {
@@ -88,6 +109,30 @@ describe("UsageView", () => {
 		expect(lines.at(-1)).toContain("r ask again  esc close");
 	});
 
+	it("sums up what was used by day, for all of them or the one you go to, and by week", () => {
+		const { screen, usage } = view();
+		const today = new Date(NOW);
+		const dayBefore = new Date(NOW - 2 * 24 * HOUR);
+		expect(screen()).toContainEqual(expect.stringMatching(/^Last 14 days +\$10\.50 at API prices$/));
+		expect(screen()).toContainEqual(expect.stringMatching(/^blog {2}━+ +\$6\.50 {2}62%$/));
+		expect(screen()).toContainEqual(expect.stringMatching(/^shop {2}━+ +\$4\.00 {2}38%$/));
+
+		// The day you go to, today first.
+		usage.handleInput("\x1b[D");
+		expect(screen()).toContainEqual(expect.stringMatching(new RegExp(`^${dayName(today)} +\\$4\\.00 at`)));
+		usage.handleInput("\x1b[D");
+		usage.handleInput("\x1b[D");
+		expect(screen()).toContainEqual(expect.stringMatching(new RegExp(`^${dayName(dayBefore)} +\\$6\\.50 at`)));
+		usage.handleInput("\t");
+		expect(screen()).toContainEqual(expect.stringMatching(/^lamps {2}━/));
+		expect(screen()).not.toContainEqual(expect.stringMatching(/^tides/));
+
+		usage.handleInput("w");
+		expect(screen()).toContainEqual(expect.stringMatching(/^Last 12 weeks +\$110\.50 at API prices$/));
+		expect(screen().at(-1)).toContain("w days");
+		usage.dispose();
+	});
+
 	it("asks the providers as it opens, all of them again on r, and closes on q", () => {
 		const { usage, refreshes, closed } = view();
 		expect(refreshes).toEqual([false]);
@@ -102,12 +147,15 @@ describe("UsageView", () => {
 		const { screen, usage } = view([]);
 		expect(screen()).toContain("You are logged in to no subscription.");
 		usage.dispose();
-		expect(usageLines([], NOW)).toEqual(["You are logged in to no subscription; /login adds one."]);
+		const source = (of: UsageEntry[]) => ({ entries: () => of, used: () => used, accountOf });
+		const spent = "Last 14 days: $10.50 at API prices (blog $6.50, shop $4.00)";
+		expect(usageLines(source([]), NOW)).toEqual(["You are logged in to no subscription; /login adds one.", spent]);
 		const week = resetText(NOW + 30 * HOUR, NOW);
-		expect(usageLines(entries, NOW)).toEqual([
+		expect(usageLines(source(entries), NOW)).toEqual([
 			`work-claude (Anthropic): 5h 64% (resets 2h), week 57% (resets ${week}), Fable 11% (resets ${week})`,
 			`GitHub Copilot (individual): premium 92% (resets ${resetText(NOW + 48 * HOUR, NOW)})`,
 			"xAI: Castro cannot ask xAI for its usage; its responses tell none yet.",
+			spent,
 		]);
 	});
 });

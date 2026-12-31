@@ -1,7 +1,8 @@
 // /usage's screen (the spec's "Usage"): the limit windows of every subscription you are logged in to, whatever the
 // provider, each as a meter with the share used, the time already gone in the window behind it and when it resets, with
-// the plan where the provider tells it. It asks the providers as it opens, and r asks again. It is one pi-tui
-// component, which the agent shows over its transcript.
+// the plan where the provider tells it; and below them what was used lately, by day or week, and what it went to. It
+// asks the providers and counts the sessions as it opens, and r asks again. It is one pi-tui component, which the agent
+// shows over its transcript.
 
 import {
 	type Component,
@@ -18,6 +19,9 @@ import { ago, resetText } from "../tui/times.ts";
 import { mixed, type Paint } from "../tui/tones.ts";
 import { meterLines } from "../tui/usage-meters.ts";
 import { isLimited, type ProviderLimits } from "./limit-windows.ts";
+import { type SpentShown, spanName, spentLines } from "./spent-lines.ts";
+import type { UsageRow } from "./usage-history.ts";
+import { firstDayNeeded, GROUPS, money, summarize, type UsageAccount, type UsageSummary } from "./usage-table.ts";
 
 /** One subscription you are logged in to, with what is known of its limit windows. */
 export interface UsageEntry {
@@ -37,7 +41,10 @@ export interface UsageEntry {
 
 export interface UsageSource {
 	entries(): UsageEntry[];
-	/** Asks every provider for new numbers: those a minute old, or all of them when forced. */
+	/** What was used from a day on, or undefined while the sessions are counted for the first time. */
+	used(since: string): readonly UsageRow[] | undefined;
+	accountOf(provider: string): UsageAccount;
+	/** Asks every provider for new numbers, those a minute old or all of them when forced, and counts the sessions. */
 	refresh(force: boolean): void;
 	/** Calls back when anything may have changed; returns how to stop. */
 	watch(changed: () => void): () => void;
@@ -55,8 +62,26 @@ export interface UsageViewOptions {
 
 const MAX_BAR = 40;
 
-/** The limit windows of a subscription in one line each, as text, for where no screen can show them. */
-export function usageLines(entries: readonly UsageEntry[], now: number): string[] {
+/** How many of what a sum went to a line of text names. */
+const NAMED = 3;
+
+/** What was used lately in a line, as text. */
+function spentLine(summary: UsageSummary, shown: SpentShown): string {
+	const { total, groups } = summary;
+	const paid = total.paid > 0 ? `, ${money(total.paid)} of it paid` : "";
+	const named = groups.slice(0, NAMED).map(({ name, cost }) => `${name} ${money(cost)}`);
+	return `${spanName(summary, shown)}: ${money(total.cost)} at API prices${paid}${named.length > 0 ? ` (${named.join(", ")})` : ""}`;
+}
+
+/** The limit windows of each subscription and what was used lately in one line each, for where no screen can show them. */
+export function usageLines(source: Pick<UsageSource, "entries" | "used" | "accountOf">, now: number): string[] {
+	const shown: SpentShown = { by: "project", weeks: false, only: undefined };
+	const used = source.used(firstDayNeeded(now)) ?? [];
+	const spent = summarize(used, { ...shown, now, accountOf: source.accountOf });
+	return [...limitLines(source.entries(), now), spentLine(spent, shown)];
+}
+
+function limitLines(entries: readonly UsageEntry[], now: number): string[] {
 	if (entries.length === 0) return ["You are logged in to no subscription; /login adds one."];
 	return entries.map((entry) => {
 		const windows = (entry.limits?.windows ?? []).map(
@@ -76,6 +101,10 @@ export class UsageView implements Component {
 	readonly #motion: Motion;
 	readonly #stopWatching: () => void;
 	#entries: UsageEntry[] = [];
+	#used: readonly UsageRow[] | undefined;
+	#shown: SpentShown = { by: "project", weeks: false, only: undefined };
+	/** What is shown summed up, until any of it changes. */
+	#summary: UsageSummary | undefined;
 	#scroll = 0;
 
 	constructor(options: UsageViewOptions) {
@@ -102,7 +131,31 @@ export class UsageView implements Component {
 	}
 
 	#refresh(): void {
-		this.#entries = this.#options.source.entries();
+		const { source } = this.#options;
+		this.#entries = source.entries();
+		this.#used = source.used(firstDayNeeded(this.#now()));
+		this.#summary = undefined;
+	}
+
+	#show(change: Partial<SpentShown>): void {
+		this.#shown = { ...this.#shown, ...change };
+		this.#summary = undefined;
+	}
+
+	#summed(): UsageSummary {
+		this.#summary ??= summarize(this.#used ?? [], {
+			...this.#shown,
+			now: this.#now(),
+			accountOf: this.#options.source.accountOf,
+		});
+		return this.#summary;
+	}
+
+	/** Goes to the day or week beside the one you are on, the last at first, and past the last to all of them again. */
+	#step(by: 1 | -1): void {
+		const count = this.#summed().periods.length;
+		const next = (this.#shown.only ?? count) + by;
+		this.#show({ only: next >= count ? undefined : Math.max(0, next) });
 	}
 
 	handleInput(data: string): void {
@@ -114,6 +167,15 @@ export class UsageView implements Component {
 		if (typed === "r") {
 			this.#options.source.refresh(true);
 			this.#refresh();
+		} else if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
+			const at = GROUPS.indexOf(this.#shown.by) + (matchesKey(data, "tab") ? 1 : GROUPS.length - 1);
+			this.#show({ by: GROUPS[at % GROUPS.length] });
+		} else if (typed === "w") {
+			this.#show({ weeks: !this.#shown.weeks, only: undefined });
+		} else if (matchesKey(data, "left") || typed === "h") {
+			this.#step(-1);
+		} else if (matchesKey(data, "right") || typed === "l") {
+			this.#step(1);
 		} else if (matchesKey(data, "up") || typed === "k") {
 			this.#scroll = Math.max(0, this.#scroll - 1);
 		} else if (matchesKey(data, "down") || typed === "j") {
@@ -132,6 +194,9 @@ export class UsageView implements Component {
 				title: "Usage",
 				right: paint.fg(paint.tones.muted, `${count} subscription${count === 1 ? "" : "s"}`),
 				keys: [
+					["←→", this.#shown.weeks ? "week" : "day"],
+					["w", this.#shown.weeks ? "days" : "weeks"],
+					["⇥", "by"],
 					["r", "ask again"],
 					["esc", "close"],
 				],
@@ -146,6 +211,14 @@ export class UsageView implements Component {
 	}
 
 	#body(paint: Paint, width: number, now: number): string[] {
+		const { faint } = paint.tones;
+		const spent = this.#used
+			? spentLines(paint, this.#motion, this.#summed(), this.#shown, width)
+			: [paint.fg(faint, "Counting what your sessions used…")];
+		return [...this.#limits(paint, width, now), "", "", ...spent];
+	}
+
+	#limits(paint: Paint, width: number, now: number): string[] {
 		const { text, soft, muted, faint, line, works, asks, failed } = paint.tones;
 		if (this.#entries.length === 0) {
 			return [

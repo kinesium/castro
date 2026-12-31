@@ -245,6 +245,75 @@ const LONG: LookReply[] = [
 	{ text: "The caches are gone. The next build starts from nothing, which takes about two minutes longer." },
 ];
 
+/** Some weeks of sessions in several projects, with the usage of a subscription that has two windows and of an API key. */
+function weeksOfWork(): Record<string, string> {
+	const DAY = 24 * 60 * 60 * 1000;
+	const worked: [project: string, task: string, model: string, share: number][] = [
+		["harbor", "sliding-limit", "claude-opus-5-6", 1],
+		["lighthouse", "lamp-hours", "claude-opus-5-6", 0.62],
+		["tide-tables", "next-june", "claude-haiku-5", 0.2],
+		["field-notes", "search", "gpt-6-codex", 0.12],
+	];
+	const files: Record<string, string> = {
+		"agent/auth.json": JSON.stringify({
+			"anthropic-look": { type: "api_key", key: "look" },
+			anthropic: { type: "oauth", access: "a", refresh: "b", expires: Date.now() + DAY },
+			openai: { type: "api_key", key: "look" },
+		}),
+		"usage/limit-windows/anthropic.json": JSON.stringify({
+			provider: "anthropic",
+			plan: "max",
+			updated: Date.now() - 60_000,
+			source: "usage endpoint",
+			windows: [
+				{ kind: "session", label: "5h", used: 46, resetsAt: Date.now() + DAY / 11, length: (DAY * 5) / 24 },
+				{ kind: "weekly", label: "week", used: 21, resetsAt: Date.now() + 5 * DAY, length: 7 * DAY },
+			],
+		}),
+		"accounts.json": JSON.stringify({
+			accounts: [
+				{ id: "anthropic", provider: "anthropic", name: "studio" },
+				{ id: "openai", provider: "openai", name: "openai-key" },
+			],
+			retired: [],
+		}),
+	};
+	for (const [index, [project, task, model, share]] of worked.entries()) {
+		const provider = model.startsWith("claude") ? "anthropic" : "openai";
+		const start = Date.now() - 80 * DAY;
+		const entries: object[] = [
+			{
+				type: "session",
+				version: 3,
+				id: `s${index}`,
+				timestamp: new Date(start).toISOString(),
+				cwd: `/work/${project}`,
+			},
+			{ type: "custom", customType: "castro-task", data: { id: task }, timestamp: new Date(start).toISOString() },
+		];
+		for (let day = 80; day >= 0; day--) {
+			const time = Date.now() - day * DAY;
+			const isWeekend = [0, 6].includes(new Date(time).getDay());
+			const total = share * (isWeekend ? 0.2 : 1) * (22 + 16 * Math.sin(day * 1.7 + index) + 6 * Math.cos(day * 0.4));
+			if (total <= 1) continue;
+			const cost = { input: 0, output: total, cacheRead: 0, cacheWrite: 0, total };
+			const usage = { input: 900, output: 42_000, cacheRead: 9_000_000, cacheWrite: 80_000, totalTokens: 0, cost };
+			const message = { role: "assistant", content: [], provider, model, usage, stopReason: "stop", timestamp: time };
+			entries.push({
+				type: "message",
+				id: `m${day}`,
+				parentId: null,
+				timestamp: new Date(time).toISOString(),
+				message,
+			});
+		}
+		files[`agent/sessions/--work-${project}--/2026_${index}.jsonl`] = entries
+			.map((entry) => `${JSON.stringify(entry)}\n`)
+			.join("");
+	}
+	return files;
+}
+
 export const SCENES: Record<string, Scene> = {
 	start: {
 		replies: TASKS,
@@ -294,6 +363,26 @@ export const SCENES: Record<string, Scene> = {
 			await stage.press("ctrl+t", "ctrl+o");
 			await stage.wait(600);
 			await stage.shot("open");
+		},
+	},
+	// What was used lately, by day, by week and of one day.
+	usage: {
+		size: [110, 44],
+		replies: [],
+		settings: weeksOfWork(),
+		play: async (stage) => {
+			await stage.wait(900);
+			await stage.send("/usage");
+			await stage.until("Last 14 days", 20_000);
+			await stage.wait(1500);
+			await stage.shot("days");
+			await stage.press("left", "left", "left", "tab");
+			await stage.wait(900);
+			await stage.shot("day");
+			await stage.press("tab", "tab");
+			stage.type("w");
+			await stage.wait(900);
+			await stage.shot("weeks");
 		},
 	},
 	ask: {
