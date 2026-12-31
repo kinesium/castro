@@ -12,7 +12,7 @@ import { type AuthCheck, defaultProviderAuthContext, type Provider } from "@eare
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type CredentialKind, storedKinds } from "../../accounts/credentials.ts";
-import { type ListInEffect, listInEffect, listsOf } from "../../accounts/lists.ts";
+import { heldTo, type ListInEffect, listInEffect, listsOf } from "../../accounts/lists.ts";
 import { type AccountLists, withAccountLists } from "../../accounts/lists-file.ts";
 import { freeName, type Registry, readRegistry, withAccountsLock, writeRegistry } from "../../accounts/registry.ts";
 import { writeFileAtomically } from "../../atomic-write.ts";
@@ -130,7 +130,7 @@ export class AccountsState {
 	}
 
 	inEffect(): ListInEffect {
-		return listInEffect(this.lists, this.checkout, this.home);
+		return heldTo() ?? listInEffect(this.lists, this.checkout, this.home);
 	}
 
 	isUsable(entry: AccountEntry): boolean {

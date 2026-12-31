@@ -34,17 +34,22 @@ describe("accounts", () => {
 
 		// This folder lists only the second login: the scripted provider's own login, and the key, are offered nowhere.
 		appendFileSync(config, `${JSON.stringify(sandbox.cwd)} = ["castro-test-2"]\n`);
-		const { responses } = await sandbox.rpc(
-			[...model.args],
-			[{ type: "get_available_models" }, { type: "get_state" }],
-			{ env },
-		);
-		const available = responses.find((response) => response.command === "get_available_models") as {
-			data: { models: { provider: string; id: string }[] };
+		const asked = (more: Record<string, string> = {}) =>
+			sandbox.rpc([...model.args], [{ type: "get_available_models" }, { type: "get_state" }], {
+				env: { ...env, ...more },
+			});
+		type Responses = Awaited<ReturnType<typeof asked>>["responses"];
+		const offered = (responses: Responses) => {
+			const available = responses.find((response) => response.command === "get_available_models") as {
+				data: { models: { provider: string; id: string }[] };
+			};
+			return available.data.models.map(({ provider, id }) => `${provider}/${id}`);
 		};
-		expect(available.data.models.map((offered) => `${offered.provider}/${offered.id}`)).toEqual([
-			"castro-test-2/scripted",
-		]);
+		const { responses } = await asked();
+		expect(offered(responses)).toEqual(["castro-test-2/scripted"]);
+		// The environment holds a session to an account whatever the lists say, and to none by a name that nobody has.
+		expect(offered((await asked({ CASTRO_ACCOUNTS: "castro-test" })).responses)).toEqual(["castro-test/scripted"]);
+		expect(offered((await asked({ CASTRO_ACCOUNTS: "nobody" })).responses)).toEqual([]);
 		const state = responses.find((response) => response.command === "get_state") as {
 			data: { model?: { provider: string } };
 		};

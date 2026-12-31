@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type Editor, getKeybindings, matchesKey } from "@earendil-works/pi-tui";
+import { HELD_TO } from "../../accounts/lists.ts";
 import { log } from "../../log.ts";
 import { settingsFile } from "../../settings.ts";
 import { agentTui, editorHasFocus } from "../agent-tui.ts";
@@ -106,7 +107,8 @@ export async function accountsExtension(pi: ExtensionAPI): Promise<void> {
 	setKnownAccounts(state.known());
 
 	const listLabel = () => {
-		const folder = state.inEffect().folder;
+		const { folder, isHeld } = state.inEffect();
+		if (isHeld) return HELD_TO;
 		return folder ? `${folder}'s list` : "the default list";
 	};
 
