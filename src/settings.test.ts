@@ -53,6 +53,16 @@ describe("Castro's settings", () => {
 		});
 	});
 
+	it("take the model of the scouts, under [scouts]", () => {
+		expect(parseSettings('[scouts]\nmodel = "claude-sonnet-5-6"\n').settings.scouts).toEqual({
+			model: "claude-sonnet-5-6",
+		});
+		expect(parseSettings("[scouts]\nmodel = 5\n")).toMatchObject({
+			settings: { scouts: {} },
+			problems: ["scouts.model should be a model's id; it keeps its default"],
+		});
+	});
+
 	it("take whether things move, under [look]", () => {
 		expect(parseSettings("[look]\nmotion = false\n").settings.look).toEqual({ motion: false });
 		expect(parseSettings('[look]\nmotion = "no"\n').problems).toEqual([

@@ -1,6 +1,7 @@
 # Scouts are hidden and read-only, helpers are visible agents, and one agent writes per workspace
 
 Partly superseded by [ADR-0031](0031-kalfa-is-the-workflow-and-castro-a-harness-of-it.md): helpers and their result notes are kalfa's worker sessions; scouts, and one writer per workspace, hold.
+[ADR-0035](0035-a-scout-is-a-castro-of-its-own-that-can-only-look.md) says what a scout is made of.
 
 Subagents come in two kinds.
 Scouts are hidden, read-only and short-lived: each answers one question with a short answer, so its searching never enters the asking agent's context.

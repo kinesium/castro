@@ -1,6 +1,7 @@
 // The test-only extension, loaded into the built castro with -e. It imports only node builtins and the modules pi
 // provides to extensions, so it runs against the bundle's own copies.
 //   CASTRO_TEST_SCRIPT   a JSON file of ScriptStep, the replies of the model castro-test/scripted, or its errors
+//   CASTRO_TEST_SCOUTS   the same for its scouts: an object of such lists, by the question each was sent with
 //   CASTRO_TEST_ADDRESS  where that model's provider is said to be, for whether it can be reached
 //   CASTRO_TEST_PROBE    "themes": record the themes pi loaded in its interactive mode, then quit
 //                        "environment": record the variables packages read to find pi's folder, as they see them
@@ -17,11 +18,16 @@ import { Type } from "typebox";
 import type { ScriptStep } from "./scripted-model.ts";
 
 export default function castroTestExtension(pi: ExtensionAPI): void {
-	const scriptPath = process.env.CASTRO_TEST_SCRIPT;
+	const scoutsPath = process.env.CASTRO_SCOUT && process.env.CASTRO_TEST_SCOUTS;
+	const scriptPath = scoutsPath || process.env.CASTRO_TEST_SCRIPT;
 	if (scriptPath) {
 		// pi loads its extensions again as it replaces the session, as a handoff does; the script goes on where it was.
 		const global = globalThis as { castroTestScript?: { steps: ScriptStep[]; next: number } };
-		global.castroTestScript ??= { steps: JSON.parse(readFileSync(scriptPath, "utf8")) as ScriptStep[], next: 0 };
+		const written = JSON.parse(readFileSync(scriptPath, "utf8")) as ScriptStep[] | Record<string, ScriptStep[]>;
+		global.castroTestScript ??= {
+			steps: Array.isArray(written) ? written : (written[process.argv.at(-1) ?? ""] ?? []),
+			next: 0,
+		};
 		const script = global.castroTestScript;
 		const faux = fauxProvider({ provider: "castro-test", models: [{ id: "scripted", name: "Castro test script" }] });
 		const address = process.env.CASTRO_TEST_ADDRESS;
@@ -46,6 +52,7 @@ export default function castroTestExtension(pi: ExtensionAPI): void {
 			script.steps.map(() => async (_context, options, _state, model) => {
 				const step = script.steps[script.next++];
 				if (!step) throw new Error("No more scripted steps");
+				if (step.waitMs) await new Promise((resolve) => setTimeout(resolve, step.waitMs));
 				if (step.error) {
 					// As a provider reports the response a request failed with, before its answer.
 					const { message, status, headers } = step.error;

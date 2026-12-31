@@ -263,6 +263,23 @@ const WORDS: Record<string, Teller> = {
 						figure: count((output.match(/^- Session /gm) ?? []).length, "session"),
 						kind: "look",
 					},
+	scout: (args, { result }) => {
+		const questions = Array.isArray(args.questions) ? args.questions.flatMap((each) => string(each) ?? []) : [];
+		const steps = (result?.details as { scouts?: { steps: number }[] } | undefined)?.scouts;
+		return {
+			doing: "Scouting",
+			did: "Scouted",
+			status: "Waiting for its scouts",
+			target: questions.length === 1 ? questions[0] : count(questions.length, "question"),
+			figure:
+				steps &&
+				count(
+					steps.reduce((sum, each) => sum + each.steps, 0),
+					"step",
+				),
+			kind: "say",
+		};
+	},
 	background: (args) => {
 		const id = string(args.id);
 		const [doing, did] = {

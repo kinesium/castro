@@ -27,6 +27,8 @@ export interface Scene {
 	/** The terminal's columns and rows. */
 	size?: [number, number];
 	replies: LookReply[];
+	/** What the scouts it sends answer, by their questions. */
+	scouts?: Record<string, LookReply[]>;
 	/** Tokens a second the model writes. */
 	speed?: number;
 	/** Files of the project besides the usual ones. */
@@ -201,7 +203,7 @@ export async function play(
 		...scene.settings,
 	});
 	const script = join(sandbox.root, "look.json");
-	writeFileSync(script, JSON.stringify(scene.replies));
+	writeFileSync(script, JSON.stringify({ replies: scene.replies, scouts: scene.scouts ?? {} }));
 	const [cols, rows] = size ?? scene.size ?? [110, 38];
 	const terminal = TerminalSession.start(
 		process.execPath,

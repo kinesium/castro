@@ -11,6 +11,8 @@ export interface ScriptStep {
 	thinking?: string;
 	text?: string;
 	toolCalls?: { name: string; arguments: JsonObject }[];
+	/** How long it takes to answer. */
+	waitMs?: number;
 	/** The headers of the response it comes in, as those that tell an account's limits. */
 	headers?: Record<string, string>;
 	error?: { message: string; status?: number; headers?: Record<string, string> };

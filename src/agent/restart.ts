@@ -65,6 +65,11 @@ export function startedWithModel(): boolean {
 	return parseArgs(takeAgentDir(piArgs).rest).model !== undefined;
 }
 
+/** The extensions castro was started with by --extension, which a scout of its agent needs too. */
+export function startedExtensions(): string[] {
+	return parseArgs(takeAgentDir(piArgs).rest).extensions ?? [];
+}
+
 /** pi's --agent-dir, with its value as typed, which pi takes out of its command line before it parses the rest. */
 function takeAgentDir(args: readonly string[]): { agentDir: string[]; rest: string[] } {
 	const rest: string[] = [];
