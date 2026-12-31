@@ -5,8 +5,8 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionCommandContext, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { SideView } from "../tui/side-view.ts";
-import type { LastSent } from "./last-sent.ts";
 import { rising, SHEET, sheetHeight, sheetPaint, showOwnOverlay } from "./own-overlays.ts";
+import type { LastSent } from "./prompt-cache.ts";
 import { limitsModel, sessionModel } from "./routed-model.ts";
 
 const asking = (question: string): string => `<side-question>

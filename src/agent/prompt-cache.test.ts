@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { asked, settled } from "./last-sent.ts";
+import { asked, settled } from "./prompt-cache.ts";
 
 const user = (text: string): Message => ({ role: "user", content: [{ type: "text", text }], timestamp: 1 });
 const model = (more: Partial<AssistantMessage>, ...calls: string[]) =>

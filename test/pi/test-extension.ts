@@ -1,8 +1,8 @@
 // The test-only extension, loaded into the built castro with -e. It imports only node builtins and the modules pi
 // provides to extensions, so it runs against the bundle's own copies.
 //   CASTRO_TEST_SCRIPT   a JSON file of ScriptStep, the replies of the model castro-test/scripted, or its errors
-//   CASTRO_TEST_CACHE    how many seconds that model's prompt caches last, as "2,11" for a short and a long one
 //   CASTRO_TEST_ADDRESS  where that model's provider is said to be, for whether it can be reached
+//   CASTRO_TEST_CACHE    how many seconds that model's prompt caches last, as "2,11" for a short and a long one
 //   CASTRO_TEST_PROBE    "themes": record the themes pi loaded in its interactive mode, then quit
 //                        "environment": record the variables packages read to find pi's folder, as they see them
 //                        "native": record whether pi-tui finds its native helper, which reads the clipboard

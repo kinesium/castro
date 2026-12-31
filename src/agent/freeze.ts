@@ -17,7 +17,7 @@ import {
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { log } from "../log.ts";
 import { accountNameOf } from "./accounts/known-accounts.ts";
-import type { LastSent } from "./last-sent.ts";
+import type { LastSent } from "./prompt-cache.ts";
 import { limitsModel, sessionModel } from "./routed-model.ts";
 import { FREEZE_STATUS } from "./statuses.ts";
 import { hasSubscription } from "./usage-tracking.ts";
