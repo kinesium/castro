@@ -12,6 +12,17 @@ export interface ListInEffect {
 	/** The folder whose list it is, as the file writes it; undefined for the default list. */
 	folder?: string;
 	accounts: string[];
+	/** Whether the environment names them, so that no list is asked. */
+	isHeld?: boolean;
+}
+
+/** Names the only accounts that a session uses, whatever the lists say, as for work that somebody else gave this machine. */
+export const HELD_TO = "CASTRO_ACCOUNTS";
+
+/** The accounts the environment holds a session to, by their names with commas between them; empty, it is held to none. */
+export function heldTo(env: NodeJS.ProcessEnv = process.env): ListInEffect | undefined {
+	const names = env[HELD_TO]?.split(",").map((name) => name.trim());
+	return names && { accounts: names.filter(Boolean), isHeld: true };
 }
 
 /** A folder as the lists write it: from your home folder, as ~/projects/work, when it is inside it. */

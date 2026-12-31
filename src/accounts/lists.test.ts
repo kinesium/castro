@@ -6,6 +6,7 @@ import {
 	folderKey,
 	folderPath,
 	foldersAround,
+	heldTo,
 	listInEffect,
 	listsNaming,
 	renamedInLists,
@@ -36,6 +37,15 @@ describe("account lists", () => {
 		expect(listInEffect(lists, join(home, "projects", "castro"), home)).toEqual({ accounts: ["anthropic"] });
 		// A folder whose name only starts like a listed one's is not inside it.
 		expect(listInEffect(lists, join(home, "projects", "workshop"), home)).toEqual({ accounts: ["anthropic"] });
+	});
+
+	it("are not asked where the environment names the accounts", () => {
+		expect(heldTo({})).toBeUndefined();
+		expect(heldTo({ CASTRO_ACCOUNTS: "team, models.json: openrouter" })).toEqual({
+			accounts: ["team", "models.json: openrouter"],
+			isHeld: true,
+		});
+		expect(heldTo({ CASTRO_ACCOUNTS: "" })?.accounts).toEqual([]);
 	});
 
 	it("write folders from the home folder, and read them back as they are on disk", () => {

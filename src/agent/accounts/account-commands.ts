@@ -520,8 +520,10 @@ async function accountActions(runtime: AccountsRuntime, ctx: ExtensionContext, e
 			accounts.splice(Math.max(0, Math.min(accounts.length, from + by)), 0, entry.name);
 			return withList(lists, inEffect.folder, accounts);
 		});
-	if (position === -1) actions.push([`Add to ${list}`, () => addToList(runtime, inEffect.folder, entry.name)]);
-	else {
+	// Where the environment names the accounts, there is no list to change.
+	if (!inEffect.isHeld && position === -1)
+		actions.push([`Add to ${list}`, () => addToList(runtime, inEffect.folder, entry.name)]);
+	else if (!inEffect.isHeld) {
 		actions.push([
 			`Remove from ${list}`,
 			() =>

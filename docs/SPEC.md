@@ -426,6 +426,7 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
 - Each project, or a folder of projects such as `~/projects/work`, has an account list: the accounts it may use, in order of preference ([ADR-0009](adr/0009-accounts-allowed-per-project-and-switched-by-choice.md)).
   The lists live in `~/.castro/config.toml`, the nearest folder with a list wins, matching the project's main checkout rather than a worktree's path, and a folder without one uses the default account list.
   A process makes only its folder's listed accounts usable, so the models of any other are offered nowhere; while `config.toml` cannot be read, no account is usable, since which are listed is unknown.
+  `CASTRO_ACCOUNTS` in the environment names the only accounts of a session in place of its list, as `CASTRO_ACCOUNTS=team`, with commas between several; kalfa starts an agent with it that works for somebody else on this machine.
 - Castro manages several accounts at the same provider, each a provider of its own in pi, since pi keeps one login per provider name ([ADR-0024](adr/0024-each-account-is-a-provider-of-its-own.md)).
   Each has a name you choose at `/login`, which also asks which list it goes in, and `/account` renames accounts, logs them out and edits the current folder's list; `/logout` logs one out.
   Which account a login is comes from what its provider says of it, or from the key itself, so a login to an account you have, as when the browser is still signed in to it, renews that account rather than adding it again.
