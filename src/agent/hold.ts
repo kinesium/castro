@@ -21,6 +21,7 @@ import {
 	holdLine,
 	limitHold,
 	providerHold,
+	TAKEN_UP_MESSAGE,
 	untilOver,
 	wentOnText,
 } from "../runs/hold.ts";
@@ -37,8 +38,6 @@ import type { Model } from "./routed-model.ts";
 import { oneLine } from "./session-state.ts";
 import { stopsForAWhile, watchStopSignals } from "./stopping.ts";
 
-/** The custom message that starts the run that takes up a hold again. */
-const TAKEN_UP_MESSAGE = "castro-hold-taken-up";
 /** How long after a session started a hold is taken up again, once its first page is drawn. */
 const TAKE_UP_MS = 300;
 /** The most of a provider's own words a hold repeats. */
@@ -60,6 +59,8 @@ const shared: {
 	held?: Held;
 	/** How many holds in a row were over without an answer since, by what for. */
 	inARow: Map<HoldReason, number>;
+	/** What takes up a hold again that the session's last agent left behind. */
+	takesUp?: NodeJS.Timeout;
 	listeners: Set<() => void>;
 } = { settings: DEFAULT_SETTINGS.runs, inARow: new Map(), listeners: new Set() };
 
@@ -117,7 +118,7 @@ function saidBy(errorMessage: string | undefined): string {
 
 /** What a run does whose request failed, where that passes: holds, or goes on with the model you chose meanwhile. */
 async function nextOf(failure: Failure, ctx: ExtensionContext): Promise<typeof shared.next> {
-	const { hit, message, account, provider, isAnswered } = failure;
+	const { hit, message, account, provider, isRefused } = failure;
 	const inARow = (reason: HoldReason) => shared.inARow.get(reason) ?? 0;
 	if (hit) {
 		const now = Date.now();
@@ -131,22 +132,18 @@ async function nextOf(failure: Failure, ctx: ExtensionContext): Promise<typeof s
 	}
 	const model = ctx.modelRegistry.find(provider, message.model);
 	if (!shared.settings.holdAtFailure || isContextOverflow(message, model?.contextWindow)) return undefined;
-	const passes = isRetryableAssistantError(message);
-	// An answer that refuses the request itself does so each time.
-	if (!passes && isAnswered) return undefined;
-	const address = addressOf(model);
-	if (address && !(await reaches(address)))
-		return { hold: connectionHold(`${new URL(address).host} could not be reached`, address, Date.now()) };
-	if (!passes) return undefined;
+	const address = isRefused ? undefined : addressOf(model);
+	if (address && !(await reaches(address))) return { hold: connectionHold(address, inARow("connection"), Date.now()) };
+	if (!isRetryableAssistantError(message)) return undefined;
 	const hold = providerHold(`${account} failed: ${saidBy(message.errorMessage)}`, inARow("provider"), Date.now());
 	const switched = takePendingSwitch();
 	return switched ? { hold, switched } : { hold };
 }
 
-/** Whether the prompt cache a run's requests read is gone, as it expired while the run held. */
+/** Whether the prompt cache a run's requests read expired while the run held for so long. */
 function lostItsCache(model: Model | undefined, held: number): boolean {
 	const ttl = model && getPromptCacheTtlMs(model, undefined);
-	return ttl === undefined || held >= ttl;
+	return ttl !== undefined && held >= ttl;
 }
 
 /** Waits until the run's next request may go out; says what the run goes on with, or nothing where it was stopped. */
@@ -155,11 +152,7 @@ async function holdRun(pi: ExtensionAPI, ctx: ExtensionContext, hold: Hold): Pro
 	const { signal } = ctx;
 	log("runs", holdLine(hold, Date.now()));
 	change(held);
-	const { address } = hold;
-	await untilOver(hold, {
-		signal: AbortSignal.any([held.release.signal, ...(signal ? [signal] : [])]),
-		reaches: () => (address ? reaches(address) : Promise.resolve(true)),
-	});
+	await untilOver(hold, { signal: AbortSignal.any([held.release.signal, ...(signal ? [signal] : [])]), reaches });
 	change(undefined);
 	if (!signal?.aborted) return held;
 	// One that a restart cuts off, or the loss of the terminal, is taken up again as the session starts again.
@@ -190,10 +183,11 @@ async function goOn(pi: ExtensionAPI, ctx: ExtensionContext, next: NonNullable<t
 		// Going on before its time says nothing of whether that will help.
 		if (held.release.signal.aborted) shared.inARow.delete(hold.reason);
 	}
-	const { account, model } = switched ?? {};
-	keep(pi, { ended: "went-on", hold, at: Date.now(), ...(account ? { account } : {}) });
+	const isMoved = switched !== undefined && switched.model.provider !== from?.provider;
+	const other = isMoved ? switched?.account : switched?.model.id;
+	keep(pi, { ended: "went-on", hold, at: Date.now(), ...(other ? { with: other } : {}) });
 	if (!switchHandsOff(ctx)) return;
-	if (account && model?.provider !== from?.provider) await handOffInRun("limit", { text: hold.cause, account });
+	if (switched && isMoved) await handOffInRun("limit", { text: hold.cause, account: switched.account });
 	else if (hold.reason === "limit" || lostItsCache(from, Date.now() - hold.began)) {
 		const same = accountNameOf(ctx.model?.provider ?? "") ?? ctx.model?.provider ?? "the same account";
 		await handOffInRun("held", { text: hold.cause, account: same });
@@ -232,8 +226,9 @@ export function runsThatHold(pi: ExtensionAPI): void {
 		if (ctx.mode !== "tui") return;
 		watchStopSignals();
 		const left = heldBefore(ctx.sessionManager.getBranch());
-		if (left) setTimeout(() => takeUpAgain(pi, ctx, left), TAKE_UP_MS).unref();
+		if (left) shared.takesUp = setTimeout(() => takeUpAgain(pi, ctx, left), TAKE_UP_MS).unref();
 	});
+	pi.on("session_shutdown", () => clearTimeout(shared.takesUp));
 
 	pi.on("message_end", ({ message }) => {
 		if (message.role === "assistant" && message.stopReason !== "error" && message.stopReason !== "aborted")
@@ -264,5 +259,12 @@ export function runsThatHold(pi: ExtensionAPI): void {
 		const { next } = shared;
 		shared.next = undefined;
 		if (next) await goOn(pi, ctx, next);
+	});
+
+	// One you stopped while pi was about to settle it has no next turn, which would have held.
+	pi.on("agent_settled", () => {
+		const { next } = shared;
+		shared.next = undefined;
+		if (next && !next.switched) keep(pi, { ended: "stopped", hold: next.hold, at: Date.now() });
 	});
 }

@@ -1,5 +1,5 @@
 // Why a request of the session's failed, from its last answer: the limit its account hit, or else whether the provider
-// answered at all. In every mode, an answer that failed at a limit says what ran out and when it resets, in words pi
+// refused it. In every mode, an answer that failed at a limit says what ran out and when it resets, in words pi
 // does not retry, so pi does not ask a spent account again and again; the provider's own words go to Castro's log.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -24,8 +24,8 @@ export interface Failure {
 	provider: string;
 	/** The account's name, as you see it. */
 	account: string;
-	/** Whether a response came, rather than the request reaching nobody. */
-	isAnswered: boolean;
+	/** Whether the provider refused the request, rather than nobody getting it, or the answer breaking off. */
+	isRefused: boolean;
 	hit?: Hit;
 }
 
@@ -71,7 +71,8 @@ export function tellFailures(runtime: AccountsRuntime): void {
 		shared.failure = undefined;
 		if (message.stopReason !== "error") return undefined;
 		const account = runtime.state.entry(message.provider)?.name ?? message.provider;
-		const failure: Failure = { message, provider: message.provider, account, isAnswered: response !== undefined };
+		const isRefused = response !== undefined && response.status >= 400;
+		const failure: Failure = { message, provider: message.provider, account, isRefused };
 		shared.failure = failure;
 		const now = Date.now();
 		const limit = limitHit({ ...response, errorMessage: message.errorMessage ?? "", model: message.model, now });

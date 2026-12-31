@@ -10,6 +10,7 @@ import {
 	holdLine,
 	limitHold,
 	providerHold,
+	TAKEN_UP_MESSAGE,
 	untilOver,
 	wentOnText,
 } from "./hold.ts";
@@ -103,9 +104,20 @@ describe("untilOver", () => {
 		const clock = clockwork();
 		const signal = new AbortController().signal;
 		const back = NOW + 11 * MINUTE;
-		const lost = connectionHold("api.anthropic.com could not be reached", "https://api.anthropic.com", NOW);
+		const lost = connectionHold("https://api.anthropic.com", 0, NOW);
 		expect(await untilOver(lost, { ...clock, signal, reaches: async () => clock.now() >= back })).toBe(true);
 		expect(new Set(clock.waits)).toEqual(new Set([5 * SECOND, 20 * SECOND]));
+	});
+
+	it("has the request try now and then although nothing answers, as it may take another way", async () => {
+		const signal = new AbortController().signal;
+		const lasts = async (failed: number) => {
+			const clock = clockwork();
+			const lost = connectionHold("https://bedrock.example", failed, NOW);
+			expect(await untilOver(lost, { ...clock, signal, reaches: async () => false })).toBe(true);
+			return (clock.now() - NOW) / MINUTE;
+		};
+		expect([await lasts(0), await lasts(1), await lasts(7)]).toEqual([15, 30, 30]);
 	});
 
 	it("is not over once the run is stopped, whether it waits or looks for the connection", async () => {
@@ -115,7 +127,7 @@ describe("untilOver", () => {
 		expect(await over).toBe(false);
 
 		const stopped = new AbortController();
-		const lost = connectionHold("x", "https://api.anthropic.com", NOW);
+		const lost = connectionHold("https://api.anthropic.com", 0, Date.now());
 		const reaches = async () => {
 			stopped.abort();
 			return true;
@@ -134,6 +146,8 @@ describe("a hold an agent left behind", () => {
 	it("is the session's last, with nothing after it but the answer that was cut off", () => {
 		expect(heldBefore([failed, began])).toEqual(held);
 		expect(heldBefore([failed, began, cutOff, turnEnd])).toEqual(held);
+		const takenUp = { type: "custom_message", customType: TAKEN_UP_MESSAGE };
+		expect(heldBefore([failed, began, cutOff, turnEnd, takenUp, cutOff])).toEqual(held);
 	});
 
 	it("is none once it ended, or the session went on after it", () => {
@@ -147,7 +161,7 @@ describe("a hold an agent left behind", () => {
 	it("goes on by itself, unless it was over a day ago", () => {
 		expect(goesOnAgain(held, NOW + 20 * HOUR)).toBe(true);
 		expect(goesOnAgain(held, NOW + 27 * HOUR)).toBe(false);
-		expect(goesOnAgain(connectionHold("x", "https://x", NOW), NOW + 25 * HOUR)).toBe(false);
+		expect(goesOnAgain(connectionHold("https://x", 0, NOW), NOW + 25 * HOUR)).toBe(false);
 	});
 });
 
@@ -156,7 +170,7 @@ describe("what is said of a hold", () => {
 		const held = hold({ resetsAt: NOW + 2 * HOUR + 13 * MINUTE });
 		expect(holdLine(held, NOW)).toBe("On hold until 15:00, as work-claude hit its 5-hour limit");
 		expect(heldText(held, NOW)).toBe("as work-claude hit its 5-hour limit, until 15:00");
-		const lost = connectionHold("api.anthropic.com could not be reached", "https://api.anthropic.com", NOW);
+		const lost = connectionHold("https://api.anthropic.com", 0, NOW);
 		expect(holdLine(lost, NOW)).toBe("On hold, as api.anthropic.com could not be reached");
 	});
 
@@ -164,7 +178,7 @@ describe("what is said of a hold", () => {
 		const held = hold({ resetsAt: NOW + 2 * HOUR });
 		const at = NOW + 2 * HOUR + 13 * MINUTE;
 		expect(wentOnText({ hold: held, ended: "went-on", at })).toBe("after 2h 13m");
-		expect(wentOnText({ hold: held, ended: "went-on", at: NOW, account: "personal" })).toBe(
+		expect(wentOnText({ hold: held, ended: "went-on", at: NOW, with: "personal" })).toBe(
 			"with personal, as work-claude hit its 5-hour limit",
 		);
 	});

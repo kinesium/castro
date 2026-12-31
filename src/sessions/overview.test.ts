@@ -51,6 +51,20 @@ describe("groupByWorkspace", () => {
 			"  idle      New session  (pid 2)",
 		]);
 	});
+
+	it("tells a run that holds from one that works, though both are under way", () => {
+		const held = {
+			...session(1, "/p/api", "working", 1, "Fix the login"),
+			detail: "On hold until 15:00, as work-claude hit its 5-hour limit",
+			hold: { reason: "limit" as const, until: 1 },
+		};
+		expect(listLines([held])).toEqual([
+			"api  /p/api",
+			"  on hold   Fix the login  - until 15:00, as work-claude hit its 5-hour limit  (pid 1)",
+		]);
+		// A question asked meanwhile, as /model's, is what it does then.
+		expect(listLines([{ ...held, state: "waiting", detail: "Pick a model" }])[1]).toContain("waiting   Fix the login");
+	});
 });
 
 describe("overviewRows", () => {

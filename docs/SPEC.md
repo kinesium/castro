@@ -146,9 +146,9 @@ The folders of a major version no installed version runs any more are removed: y
 - Castro's log, `~/.castro/logs/castro.log`, records what Castro did that you cannot see, such as its reports to Casterm and what an update or an import changed, without credentials or file contents.
 - A project's `.castro` folder holds its pi resources (settings, skills, prompt templates, extensions and packages) and any Castro files the team commits.
   Running Castro in the home folder reads `~/.castro` as that folder, so Castro's own files there must not use the names pi reads, such as `settings.json`, `skills` or `extensions`.
-- Castro's settings live in `~/.castro/config.toml`, TOML since you read and edit it, and unlike pi's `settings.json` in name, and hold only what you change from Castro's defaults: the handoff threshold, whether handoffs are automatic, the idle handoff's size, how many months the history index keeps, how long session files are kept, and the account lists, which `/login` and `/account` also write, changing only those lines.
+- Castro's settings live in `~/.castro/config.toml`, TOML since you read and edit it, and unlike pi's `settings.json` in name, and hold only what you change from Castro's defaults: the handoff threshold, whether handoffs are automatic, the idle handoff's size, how close to a limit a run hands off, whether runs hold and keep the Mac awake, how many months the history index keeps, how long session files are kept, and the account lists, which `/login` and `/account` also write, changing only those lines.
   Settings per project wait until there is a need for them, when a project's `.castro/config.toml` can add them.
-  The handoff's settings are `automatic`, `threshold` and `idle-threshold` in its `[handoff]` table, the history's `index-months` and `delete-sessions-after-months` in its `[history]` table, and the account lists in its `[accounts]` table, `default` and one key per folder, such as `"~/projects/work"`; Castro writes the file with only comments naming each setting and its default when it is missing, each session reads it as it starts, and a key it does not know or a value of the wrong kind shows a warning and keeps that setting's default.
+  The handoff's settings are `automatic`, `threshold`, `idle-threshold` and `near-limit` in its `[handoff]` table, the runs' `hold-at-limit`, `hold-at-failure` and `keep-awake` in its `[runs]` table, the history's `index-months` and `delete-sessions-after-months` in its `[history]` table, and the account lists in its `[accounts]` table, `default` and one key per folder, such as `"~/projects/work"`; Castro writes the file with only comments naming each setting and its default when it is missing, each session reads it as it starts, and a key it does not know or a value of the wrong kind shows a warning and keeps that setting's default.
 - Tasks, notes, rules and memory are kalfa's, in its own folders under `~/.local/share/kalfa`, which Castro never reads or writes itself; `~/.castro/kalfa.json` holds whether Castro works by it, and when what Castro kept before was moved in.
 - Indexes and history are SQLite, through Node's built-in `node:sqlite`, so they add no dependency: the session index, `~/.castro/session-index.db`, with each session's line for briefings and the history index's words, and usage.
 - Each project has its own folder under `~/.castro/projects`, holding its handoffs, created only when there is something to keep in it.
@@ -230,6 +230,7 @@ What kalfa gives a session loads once, as the session starts, and does not chang
 ## Context renewal
 
 - When the context grows past the handoff threshold, Castro hands off as the run ends, never during it, and carries on in a continued session in the same pane ([ADR-0005](adr/0005-handoffs-renew-context-compaction-is-a-safety-net.md)).
+  Only a run whose account is close to its limit, or that held, hands off in the middle, as "Runs that hold" says.
 - The threshold is tuned for quality rather than capacity: 300k tokens by default, a setting, since 100k would hand heavy work off every few runs, and lowered to three quarters of the window of a model that cannot hold it with room to spare; automatic handoffs can be switched off.
   How full the message box says the context is, is measured against it, so you see a handoff coming.
 - Handing off is one turn you see as "Handing off…", in which the agent brings its task up to date, as kalfa asks it to, and answers with the handoff: what it was doing, where things stand, what comes next and what to watch out for.
@@ -251,6 +252,25 @@ What kalfa gives a session loads once, as the session starts, and does not chang
   A handoff due as the run ends goes first, and the question opens in the continued session; a handoff that comes while it waits for you, as before an idle session's cache expires, closes it, and the continued session opens it again with what you had chosen.
   A question opens only while the session is idle with nothing waiting to run, so when the continued session starts a run at once, as for a message you sent during the handoff's turn, the question opens as that run ends.
 - Moving a session to another account loses its prompt cache as its expiry does, so past the same size Castro hands off instead, writing the handoff on the account whose cache holds the context, and the continued session goes on with the new account.
+
+### Runs that hold
+
+- A run whose request fails for something that passes holds until that is over, and goes on by itself with the same request, in the same turn ([ADR-0033](adr/0033-a-run-holds-for-what-passes.md)).
+  - At its account's limit, 5-hour, weekly or any other that resets, it holds until a few seconds after the reset, those of several agents a few seconds apart.
+    Where the provider does not say when that is, it takes the reset of the limit window that is used up, or else tries again after 5 minutes, and then later each time, up to half an hour.
+  - When the provider cannot be reached, it looks for it every 5 seconds, and every 20 once it has been gone for 10 minutes, and goes on as soon as anything answers there.
+  - When the provider fails in a way pi retries, as overloaded, and pi's own tries are used up, it tries again after half a minute, and then later each time, up to half an hour.
+- A run that holds is under way for whoever asks, so kalfa's worker sessions and what Casterm keeps for a turn's end wait for it, and the time it held does not count as worked.
+  The message box says until when it holds, and what for where that has no time, and the page keeps a line as it begins to and one as it goes on.
+- Enter in the empty message box has it go on at once, and so does a model you pick with `/model`, which then has the limit prompt's title and order, also under another account.
+  A message you send waits until it goes on, and Esc stops it, as any run.
+- `/restart` asks nothing of a run that holds, and the agent it starts takes the hold up again, as does one that starts after its terminal went away; one you quit has ended, and one that was over more than a day ago waits for your message.
+- Close to a limit, a run hands off while its account can still write the handoff: once it has used 98% of a limit window, a setting, and the context is worth renewing, the size an idle session hands off at, the next request asks for the handoff, and the continued session goes on at once.
+  A run that ends there hands off after it, and the continued session waits for you, as past the threshold.
+  It does so once for each reset of a window, since an account with extra usage goes on past it.
+- A run that held at a limit, or for longer than its prompt cache lasts, hands off before it goes on where the context is worth renewing, since the first request reads all of it anew either way.
+- While a run works or holds, the Mac does not go to sleep by itself, a setting, but on its battery it does during a hold of more than 5 hours; closing its lid still puts it to sleep, and a hold that was over meanwhile goes on as it wakes.
+- `hold-at-limit = false` has Castro ask with the limit prompt instead, as it does where credit ran out, which no time brings back; `hold-at-failure = false` leaves a run that failed to you.
 
 ### Frozen sessions
 
@@ -336,7 +356,7 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 ## Open sessions and the orchestrator
 
 - Every agent in pi's interactive mode, in any terminal, publishes its open session: its state, one line of detail, its workspace and project, its pane in Casterm, title and task, model and context use, how many background commands it runs, and when it last changed a file, and takes the orchestrator's commands on a socket of its own ([ADR-0023](adr/0023-open-sessions-publish-a-record-and-take-commands-on-a-socket.md)).
-  - Working: a run is under way, with the tool it runs, such as `$ npm test`, or the start of what the model just said.
+  - Working: a run is under way, with the tool it runs, such as `$ npm test`, or the start of what the model just said, or that it holds, until when and why, which the record also says in a field of its own.
   - Waiting for you: a question or a confirmation waits on you, with its title.
   - Idle: no run, with the start of the last answer, or "stopped" after a stopped run.
   - Failed: the last run ended in an error, with the error.
@@ -380,7 +400,8 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
   - A picture the agent reads or takes stands under its step, up to 60 columns wide and at most twice its own size, where the terminal draws pictures; elsewhere the step only says it was one.
     Castro asks Casterm whether it draws them, as its builds from before the end of December 2026 do not, and asks the terminal for the size of its letters again whenever it changes, since a picture is so many of them high.
   - A change shows its lines under the step, beside what was there before where both fit whole, and always from 160 columns; lines stand beside the ones they became, the words that changed in them are lit, and a line that changed is never cut.
-  - A turn ends in a thin rule that says how long it worked, without the time it waited for you, and how many steps, files and lines it came to.
+  - A turn ends in a thin rule that says how long it worked, without the time it waited for you or held, and how many steps, files and lines it came to.
+  - A request that failed and was sent again leaves nothing on the page, and one the turn failed with says why, and after how many tries.
   - A click opens or closes a thought or a step, as do pi's keys for all of them, and a selection takes the words alone, without the marks and line numbers beside them, on the side of a change it began on.
 - The message box has what goes on at its edges: what the agent does in a word or a few, as "Thinking" or "Running a command", and for how long it has worked, with a light that goes around the box meanwhile; the session's task with its steps, or its title; the keys that matter now; and the model, its account, the model a virtual model routed the last request to, the thinking level, pi's xp flag, and how full the context is.
   Messages that wait their turn stand above it, and so does another session that starts waiting for you, for a few seconds, where a click goes to it.
@@ -419,10 +440,11 @@ Castro draws the whole of the agent's screen itself, over an unforked pi ([ADR-0
   `/model` followed by a model's id, or its id after its account's name or its provider's id, takes it without the picker.
 - Picking a model under the session's own account changes only the model; one under another account moves the session to that account.
   The switch takes effect at once while the agent is idle and at the end of the turn while it runs, and when the context is past the size worth renewing that an idle session hands off at, Castro hands off to a continued session on the new account instead; a switch whose handoff does not happen, as when Esc cancels it, moves the session itself.
-- When the session's account hits a limit, Castro opens the same picker as the run settles, headed by what ran out and when it resets, with the spent account marked and the session's model on the next account selected.
+- When the session's account hits a limit that resets, the run holds until then, as "Runs that hold" says, and `/model` opens the picker headed by what ran out and when it resets, with the spent account marked and the session's model on the next account selected; what you pick has the run go on at once.
+- Where it ran out of credit, or your settings have no run hold at a limit, Castro opens that picker itself as the run settles.
   A model you pick carries the work on: the session moves to it and a message saying so starts its next run, or, when the context is past the size a switch hands off at, a continued session on the new account carries it on, its handoff written by that account, since the spent one cannot answer.
   Esc leaves the session stopped, and a model you chose while the run worked answers the limit without the picker.
-  It never switches on its own; waiting for the reset and resuming then comes with the rest of usage in Phase 6.
+  It never switches on its own.
 - Castro supports the logins pi supports, API keys and subscription logins, but does not ship anything that disguises requests as another product's.
 
 ## Usage
@@ -503,7 +525,6 @@ It is kept on the branch `acp`, for when Casterm or another client is to draw th
 
 ### Phase 6: accounts and usage
 
-- Waiting for a limit's reset and resuming then, from the limit prompt.
 - Recording usage, the window closest to running out in the foot and Casterm's sidebar, the `castro usage` dashboard and warnings.
 - Frozen sessions with `/freeze`, and what keeping them warm costs, in `/freeze`, the foot and the dashboard.
 

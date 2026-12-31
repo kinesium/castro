@@ -14,10 +14,10 @@ export interface Hold {
 	/** What stopped the run, as a sentence of its own: work-claude hit its 5-hour limit. */
 	cause: string;
 	began: number;
-	/** When the run goes on, or tries to; a lost connection has no such time. */
+	/** When the run goes on, or tries to; nobody knows it of a lost connection. */
 	until?: number;
-	/** Where the provider is looked for instead, once its connection is lost. */
-	address?: string;
+	/** Where the provider is looked for instead, and when the run goes on although it was not found there. */
+	lost?: { address: string; triesAt: number };
 }
 
 const SECOND = 1000;
@@ -33,6 +33,8 @@ const SPREAD_MS = 10 * SECOND;
 const PROVIDER_TRIES = [30 * SECOND, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 20 * MINUTE, 30 * MINUTE];
 /** The same for a limit whose reset nobody knows, or whose reset came and did not help. */
 const LIMIT_TRIES = [5 * MINUTE, 10 * MINUTE, 20 * MINUTE, 30 * MINUTE];
+/** The same for a connection that seems lost, as the request itself may get through where looking for it does not. */
+const CONNECTION_TRIES = [15 * MINUTE, 30 * MINUTE];
 /** The most a hold sleeps before it looks at the clock again, since a timer stands still while the Mac sleeps. */
 const LOOK_AT_CLOCK_MS = 10 * SECOND;
 /** How often a lost connection is looked for, at first and once it has been gone for a while. */
@@ -76,11 +78,11 @@ export function limitHold({ cause, limit, known, failed, now, spread = Math.rand
 }
 
 /** The hold of a run whose requests reach nobody, until something answers at their address. */
-export const connectionHold = (cause: string, address: string, now: number): Hold => ({
+export const connectionHold = (address: string, failed: number, now: number): Hold => ({
 	reason: "connection",
-	cause,
+	cause: `${new URL(address).host} could not be reached`,
 	began: now,
-	address,
+	lost: { address, triesAt: now + tryAfter(CONNECTION_TRIES, failed) },
 });
 
 /** The hold of a run whose provider fails, longer each time in a row. */
@@ -94,8 +96,8 @@ export const providerHold = (cause: string, failed: number, now: number): Hold =
 export interface HoldWait {
 	/** Aborts once the run is stopped, or is to go on at once. */
 	signal: AbortSignal;
-	/** Whether the provider can be reached, which a hold for the connection asks. */
-	reaches: () => Promise<boolean>;
+	/** Whether something answers at an address, which a hold for a lost connection asks. */
+	reaches: (address: string) => Promise<boolean>;
 	now?: () => number;
 	wait?: (ms: number, signal: AbortSignal) => Promise<unknown>;
 }
@@ -107,15 +109,14 @@ export async function untilOver(hold: Hold, options: HoldWait): Promise<boolean>
 		wait(ms, signal).catch((error: Error) => {
 			if (!signal.aborted) throw error;
 		});
+	const { began, lost, until = lost?.triesAt ?? began } = hold;
 	while (!signal.aborted) {
-		if (hold.until !== undefined) {
-			const left = hold.until - now();
-			if (left <= 0) return true;
-			await rest(Math.min(left, LOOK_AT_CLOCK_MS));
-		} else {
-			if (await reaches()) return !signal.aborted;
-			await rest(now() - hold.began < GONE_FOR_A_WHILE_MS ? LOOK_FOR_CONNECTION_MS : LOOK_LATER_MS);
-		}
+		const left = until - now();
+		if (left <= 0) return true;
+		if (lost && (await reaches(lost.address))) return !signal.aborted;
+		const isLongGone = now() - began >= GONE_FOR_A_WHILE_MS;
+		const most = !lost ? LOOK_AT_CLOCK_MS : isLongGone ? LOOK_LATER_MS : LOOK_FOR_CONNECTION_MS;
+		await rest(Math.min(left, most));
 	}
 	return false;
 }
@@ -129,6 +130,8 @@ export const holdLine = (hold: Hold, now: number): string => `${holdText(hold, n
 
 /** The custom entry a session keeps of a hold as it begins, and another as it ends. */
 export const HOLD_ENTRY = "castro-hold";
+/** The custom message that starts the run that takes up a hold again. */
+export const TAKEN_UP_MESSAGE = "castro-hold-taken-up";
 
 /** A hold, and how it ended once it did: the run went on, or you stopped it. */
 export interface HoldRecord {
@@ -136,8 +139,8 @@ export interface HoldRecord {
 	ended?: "went-on" | "stopped";
 	/** When it ended. */
 	at?: number;
-	/** The account whose model you had it go on with. */
-	account?: string;
+	/** What you had it go on with: another account, or another model of the same. */
+	with?: string;
 }
 
 /** Why a run began to hold, and until when: as work-claude hit its 5-hour limit, until 15:00. */
@@ -145,10 +148,10 @@ export const heldText = ({ cause, until }: Hold, now: number): string =>
 	`as ${cause}${until === undefined ? "" : `, until ${timeText(until, now)}`}`;
 
 /** How a run went on after a hold: after 2h 13m, or with work-claude after 3m, as personal hit its 5-hour limit. */
-export function wentOnText({ hold, at = hold.began, account }: HoldRecord): string {
+export function wentOnText({ hold, at = hold.began, with: other }: HoldRecord): string {
 	const { began, cause } = hold;
 	const after = at - began < SECOND ? "" : `after ${lasted(at - began)}`;
-	return account ? `${["with", account, after].filter(Boolean).join(" ")}, as ${cause}` : after || "at once";
+	return other ? `${["with", other, after].filter(Boolean).join(" ")}, as ${cause}` : after || "at once";
 }
 
 interface EntryLike {
@@ -160,7 +163,8 @@ interface EntryLike {
 
 /**
  * The hold a session's agent left behind, as it was restarted or its terminal went away, by the session's entries: one
- * that has no end and that nothing followed but the answer the agent's end cut off.
+ * that has no end, and that nothing followed but the answer the agent's end cut off, maybe that of an agent that had
+ * taken it up again.
  */
 export function heldBefore(branch: readonly EntryLike[]): Hold | undefined {
 	for (let index = branch.length - 1; index >= 0; index--) {
@@ -170,7 +174,8 @@ export function heldBefore(branch: readonly EntryLike[]): Hold | undefined {
 			return record?.ended ? undefined : record?.hold;
 		}
 		const isCutOff = message?.role === "assistant" && message.stopReason === "aborted";
-		if (type === "custom_message" || (message && !isCutOff)) return undefined;
+		const isTakenUp = type === "custom_message" && customType === TAKEN_UP_MESSAGE;
+		if ((type === "custom_message" && !isTakenUp) || (message && !isCutOff)) return undefined;
 	}
 	return undefined;
 }

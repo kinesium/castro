@@ -95,6 +95,7 @@ export function reportToCasterm(pi: ExtensionAPI): void {
 		channel.setState({ state, resume, ...(hold ? { message: holdText(hold, Date.now()) } : {}) });
 	};
 	const reportCurrent = (ctx: ExtensionContext) => report(ctx.isIdle() ? "idle" : "working");
+	let stopFollowing = () => {};
 
 	pi.on("session_start", (_event, ctx) => {
 		// Only the interactive mode is an agent in a pane; print, JSON and RPC runs are commands.
@@ -108,15 +109,11 @@ export function reportToCasterm(pi: ExtensionAPI): void {
 		};
 		resume = resumeCommand(ctx.sessionManager.getSessionFile());
 		question = undefined;
+		stopFollowing = onHoldChange(() => report("working"));
 		reportCurrent(ctx);
 	});
 	pi.on("agent_start", () => report("working"));
 	pi.on("agent_settled", () => report("idle"));
-	let stopFollowing = () => {};
-	pi.on("session_start", () => {
-		stopFollowing();
-		stopFollowing = onHoldChange(() => report("working"));
-	});
 	pi.on("ui_prompt_start", (event) => {
 		if (isOwnOverlay(event.kind)) return;
 		question = { title: promptQuestion(event.kind, event.title) };
@@ -128,6 +125,7 @@ export function reportToCasterm(pi: ExtensionAPI): void {
 		reportCurrent(ctx);
 	});
 	pi.on("session_shutdown", async (event) => {
+		stopFollowing();
 		// Replacing the session keeps the pane; the next session_start reports the new session.
 		if (!active || event.reason !== "quit") return;
 		if (await quitsForGood()) await channel.release();

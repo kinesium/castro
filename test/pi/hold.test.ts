@@ -36,11 +36,15 @@ function settle(sandbox: CastroSandbox, settings: string): void {
 const kindsOf = (session: ReturnType<typeof sessions>[number] | undefined, ...kinds: string[]) =>
 	(session ?? []).map(({ type, customType }) => customType ?? type).filter((kind) => kinds.includes(kind));
 
-/** Something that answers at an address, once it is there. */
-function listen(port = 0): Promise<Server> {
-	const server = createServer((_request, response) => response.writeHead(404).end());
+/** Something that is there at an address, and answers unless it is to hang. */
+function listen(port = 0, hangs = false): Promise<Server> {
+	const server = createServer((_request, response) => {
+		if (!hangs) response.writeHead(404).end();
+	});
 	return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
 }
+
+const portOf = (server: Server) => (server.address() as AddressInfo).port;
 
 describe("a run that holds", () => {
 	test("goes on in the same turn once its account's limit has reset", async ({ sandbox }) => {
@@ -122,7 +126,7 @@ describe("a run that holds", () => {
 
 	test("holds as the connection is lost, until the provider can be reached", async ({ sandbox }) => {
 		const gone = await listen();
-		const { port } = gone.address() as AddressInfo;
+		const port = portOf(gone);
 		await new Promise((resolve) => gone.close(resolve));
 		const lost: ScriptStep = { error: { message: "fetch failed" } };
 		const model = scriptedModel(sandbox, [FIRST_STEP, lost, lost, lost, lost, { text: "Back again." }]);
@@ -142,6 +146,30 @@ describe("a run that holds", () => {
 		} finally {
 			agent.dispose();
 			back?.close();
+		}
+	});
+
+	test("holds nothing once you stopped it before it could, and your next message is answered at once", async ({
+		sandbox,
+	}) => {
+		// It takes seconds to find that nothing answers there, in which pi has not settled the run yet.
+		const hanging = await listen(0, true);
+		const model = scriptedModel(sandbox, [{ error: { message: "fetch failed" } }, { text: "Hello to you." }]);
+		writeFileSync(join(sandbox.agentDir, "settings.json"), '{ "retry": { "maxRetries": 0 } }');
+		const env = { ...model.env, CASTRO_TEST_ADDRESS: `http://127.0.0.1:${portOf(hanging)}/v1` };
+		const agent = sandbox.startTerminal([...model.args], { env });
+		try {
+			await agent.waitForScreen(AGENT_READY, STARTUP_MS);
+			agent.write("Do the work\r");
+			await agent.waitForScreen("fetch failed", 30_000);
+			agent.write("\x1b");
+			await eventually(() => openSessions(sandbox.home)[0]?.detail === "stopped", "the run stopping");
+			agent.write("Hello\r");
+			await agent.waitForScreen("Hello to you.", 10_000);
+		} finally {
+			agent.dispose();
+			hanging.closeAllConnections();
+			hanging.close();
 		}
 	});
 
