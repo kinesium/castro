@@ -9,6 +9,7 @@ import {
 	stripTerminalSequences,
 	type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
+import { type Hold, holdText } from "../../runs/hold.ts";
 import { HOLLOW_SIDE, hints, hollow, type KeyHint } from "../../tui/hollow.ts";
 import {
 	blank,
@@ -26,17 +27,18 @@ import {
 	width,
 } from "../../tui/ink.ts";
 import { ramp, shimmering } from "../../tui/light.ts";
+import { lasted, leftText } from "../../tui/times.ts";
 import { fuel, mixed, type Paint, type Tones } from "../../tui/tones.ts";
 import { dialogOf, dressedLine, type Inside } from "./dialogs.ts";
 import { squares } from "./landing.ts";
 import type { Look } from "./look.ts";
 import type { MouseAnswer } from "./pi-screen.ts";
-import { lasted } from "./thoughts.ts";
 
 /** What stands before the text you write. */
 const PROMPT = 2;
 /** What the edge of the box and the air of two labels in it take. */
 const AROUND_LABELS = 9;
+const MINUTE = 60_000;
 /** How long a session that starts to need you is told of. */
 const TOAST_MS = 9000;
 
@@ -169,7 +171,8 @@ export class Dock {
 		const { screen, motion, paint } = look;
 		const { tones } = paint;
 		const inner = wide - 2 * HOLLOW_SIDE;
-		const status = screen.activeStatusIndicator;
+		const { hold } = look;
+		const status = hold ? undefined : screen.activeStatusIndicator;
 		const isWorking = status !== undefined;
 		const isShell = screen.isBashMode;
 		const drawn = [...editor.render(Math.max(1, inner - PROMPT))];
@@ -178,7 +181,7 @@ export class Dock {
 		const shown = isEditor ? renderedVisibleLineCount : drawn.length - 2;
 		const menu = isEditor && renderedAutocompleteHeight > 0 ? drawn.slice(2 + shown) : [];
 
-		const prompt = mark("❯ ", isShell ? tones.done : isWorking ? tones.muted : tones.accent);
+		const prompt = mark("❯ ", isShell ? tones.done : isWorking || hold ? tones.muted : tones.accent);
 		const hint = look.landingHint;
 		const body: Row[] =
 			hint === undefined
@@ -210,12 +213,13 @@ export class Dock {
 		const flash = ramp(look.hasFailed ? tones.failed : tones.done, tones.line);
 		const walk = ramp(tones.line, status?.kind === "retry" ? tones.asks : tones.works);
 		const rests = ramp(tones.line, isShell ? tones.done : tones.accent);
-		// The lamp is in the box: it goes around its edge while the agent works, and else burns in the corner where you write.
+		// The lamp is in the box: it goes around its edge while the agent works, and else burns in the corner where you
+		// write, low while the agent holds.
 		const since = motion.age("walk", isWorking);
 		if (isWorking) motion.flow();
 		const at = isWorking && !motion.still ? (since / 4200) % 1 : 0;
 		const reach = 0.075;
-		const strength = isWorking ? (motion.still ? 1 : Math.min(1, since / 500)) : look.lampInBox * 0.8;
+		const strength = isWorking ? (motion.still ? 1 : Math.min(1, since / 500)) : look.lampInBox * (hold ? 0.3 : 0.8);
 		const edge = (around: number) => {
 			if (!isWorking && ended < 1) return flash(ended);
 			const straight = Math.abs(around - at);
@@ -233,6 +237,8 @@ export class Dock {
 			left.push(...shimmering(said, motion, tones.soft, tones.text));
 			const took = status.kind === "working" ? look.turnMs : motion.age("status", status);
 			if (took !== undefined && took >= 100) left.push(run(`  ${lasted(took)}`, tones.faint));
+		} else if (hold) {
+			left.push(...this.#held(hold, tones));
 		} else if (isShell) {
 			const isKept = (editor as { getText?: () => string }).getText?.().trimStart().startsWith("!!");
 			left.push(run("Shell", tones.done), run(isKept ? "  kept from the agent" : "", tones.faint));
@@ -254,6 +260,16 @@ export class Dock {
 		});
 	}
 
+	/** What the agent holds for, or how long it still does, which counts down by the minute and in the last by the second. */
+	#held(hold: Hold, tones: Tones): Line {
+		const now = Date.now();
+		const { until, cause } = hold;
+		const left = until === undefined ? undefined : until - now;
+		if (left !== undefined && left > 0) this.#look.motion.wake(left % (left < MINUTE ? 1000 : MINUTE) || 1000);
+		const says = left === undefined ? cause : leftText(left);
+		return [run(holdText(hold, now), tones.soft), run(`  ${plain(says)}`, tones.faint)];
+	}
+
 	/** What an editor of an extension's writes into its lower edge, as the mode it is in, or that there is more below. */
 	#below(border: string | undefined, tones: Tones): Line[] {
 		const said = border ? stripTerminalSequences(border).replace(/─+/g, " ").replace(/\s+/g, " ").trim() : "";
@@ -262,6 +278,10 @@ export class Dock {
 
 	#hints(isWorking: boolean, kind: string | undefined): KeyHint[] {
 		const look = this.#look;
+		if (look.hold) {
+			const another = look.hold.reason === "limit" ? ([[look.key("app.model.select"), "another model"]] as const) : [];
+			return [["↵", "go on now"], ...another, ["esc", "stop"]];
+		}
 		if (isWorking) {
 			const toBackground = kind === "working" ? look.moveKey : undefined;
 			const does = kind === "working" ? "stop" : "cancel";

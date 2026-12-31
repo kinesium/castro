@@ -14,8 +14,9 @@ import { startedWithModel } from "../restart.ts";
 import { isVirtualModel, type Model } from "../routed-model.ts";
 import { accountCommand, loginCommand, logoutCommand } from "./account-commands.ts";
 import { type AccountEntry, AccountsState } from "./accounts-state.ts";
+import { tellFailures } from "./failures.ts";
 import { setKnownAccounts } from "./known-accounts.ts";
-import { limitPrompt } from "./limit-prompt.ts";
+import { limitPrompt, pickerOnHold } from "./limit-prompt.ts";
 import {
 	accountModels,
 	cycleModel,
@@ -260,7 +261,7 @@ export async function accountsExtension(pi: ExtensionAPI): Promise<void> {
 		const commands: Record<string, (commandCtx: ExtensionContext, args: string) => Promise<void>> = {
 			login: (commandCtx, args) => loginCommand(runtime, commandCtx, args),
 			logout: (commandCtx) => logoutCommand(runtime, commandCtx),
-			model: (commandCtx, args) => modelCommand(runtime, commandCtx, args),
+			model: (commandCtx, args) => modelCommand(runtime, commandCtx, args, pickerOnHold(runtime, commandCtx)),
 		};
 		const run = (name: string, work: () => Promise<void>) => {
 			ready.then(work).catch((error: Error) => {
@@ -283,7 +284,7 @@ export async function accountsExtension(pi: ExtensionAPI): Promise<void> {
 				const atEditor = editor !== undefined || agentTui() === undefined;
 				const keys = getKeybindings();
 				if (atEditor && keys.matches(data, "app.model.select")) {
-					run("model", () => pickModel(runtime, ctx));
+					run("model", () => pickModel(runtime, ctx, pickerOnHold(runtime, ctx)));
 					return { consume: true };
 				}
 				const direction = atEditor ? cycleDirection(keys, data) : undefined;
@@ -319,6 +320,7 @@ export async function accountsExtension(pi: ExtensionAPI): Promise<void> {
 		tellUnlistedKeys(ctx);
 	});
 
+	tellFailures(runtime);
 	switchAtTurnEnd(pi);
 	limitPrompt(runtime);
 

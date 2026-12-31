@@ -32,10 +32,19 @@ export default function lookExtension(pi: ExtensionAPI): void {
 		},
 	});
 	faux.setResponses(
-		script.replies.map(() => async () => {
+		script.replies.map(() => async (_context, options, _state, model) => {
 			const reply = script.replies[script.next++];
 			if (!reply) throw new Error("The scene has no more replies");
 			if (reply.waitMs) await new Promise((resolve) => setTimeout(resolve, reply.waitMs));
+			if (reply.limitMs !== undefined) {
+				const headers = {
+					"anthropic-ratelimit-unified-status": "rejected",
+					"anthropic-ratelimit-unified-representative-claim": "five_hour",
+					"anthropic-ratelimit-unified-reset": String(Math.floor((Date.now() + reply.limitMs) / 1000)),
+				};
+				await options?.onResponse?.({ status: 429, headers }, model);
+				return fauxAssistantMessage([], { stopReason: "error", errorMessage: "429 rate_limit_error" });
+			}
 			if (reply.error) return fauxAssistantMessage([], { stopReason: "error", errorMessage: reply.error });
 			return fauxAssistantMessage(
 				[

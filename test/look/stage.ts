@@ -19,6 +19,8 @@ export interface LookReply {
 	text?: string;
 	calls?: [name: string, args: JsonObject][];
 	error?: string;
+	/** Refuses the request at the account's 5-hour limit, which resets in so many ms. */
+	limitMs?: number;
 }
 
 export interface Scene {

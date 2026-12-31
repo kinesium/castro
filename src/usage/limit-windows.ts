@@ -123,6 +123,33 @@ export function tightestWindow(windows: readonly LimitWindow[]): LimitWindow | u
 	);
 }
 
+/** Copilot's monthly quotas an agent's requests count against, and Kimi's month, beside those for other things. */
+const AGENTS_MONTHS = new Set(["premium", "month"]);
+
+/** Whether a window counts a model's requests, as one of another family of models does not. */
+function counts(window: LimitWindow, model: { id: string; name?: string }): boolean {
+	if (window.kind === "monthly") return AGENTS_MONTHS.has(window.label);
+	if (window.kind !== "weekly-scoped") return true;
+	const family = window.label.toLowerCase();
+	return [model.id, model.name ?? ""].some((name) => name.toLowerCase().includes(family));
+}
+
+/** The window a model's requests have used up to a share in percent or past it; of several, the last to reset. */
+export function windowNearLimit(
+	limits: ProviderLimits | undefined,
+	model: { id: string; name?: string },
+	share: number,
+	now: number,
+): LimitWindow | undefined {
+	return (limits?.windows ?? [])
+		.map((window) => windowAt(window, now))
+		.filter((window) => window.used >= share && counts(window, model))
+		.reduce<LimitWindow | undefined>(
+			(last, window) => (!last || (window.resetsAt ?? 0) > (last.resetsAt ?? 0) ? window : last),
+			undefined,
+		);
+}
+
 function number(value: string | undefined): number | undefined {
 	if (value === undefined || value.trim() === "") return undefined;
 	const parsed = Number(value);

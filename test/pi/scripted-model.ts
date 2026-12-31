@@ -11,7 +11,26 @@ export interface ScriptStep {
 	thinking?: string;
 	text?: string;
 	toolCalls?: { name: string; arguments: JsonObject }[];
+	/** The headers of the response it comes in, as those that tell an account's limits. */
+	headers?: Record<string, string>;
 	error?: { message: string; status?: number; headers?: Record<string, string> };
+}
+
+/** A request refused as Anthropic refuses one past a subscription's 5-hour limit, which resets in so many ms. */
+export function fiveHourLimit(resetsIn = 2 * 3_600_000): ScriptStep {
+	return {
+		error: {
+			message:
+				'429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."}}',
+			status: 429,
+			headers: {
+				"anthropic-ratelimit-unified-status": "rejected",
+				"anthropic-ratelimit-unified-representative-claim": "five_hour",
+				"anthropic-ratelimit-unified-reset": String(Math.floor((Date.now() + resetsIn) / 1000)),
+				"retry-after": String(Math.ceil(resetsIn / 1000)),
+			},
+		},
+	};
 }
 
 /**

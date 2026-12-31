@@ -204,14 +204,23 @@ export async function cycleModel(
 	await chooseModel(runtime.pi, ctx, row.model, row.account.name);
 }
 
-/** Opens the picker, with what you typed after /model as its search, and moves the session to what you pick. */
-export async function pickModel(runtime: AccountsRuntime, ctx: ExtensionContext, search?: string): Promise<void> {
-	const picked = await openModelPicker(runtime, ctx, { search });
+/** Opens the picker, and moves the session to what you pick. */
+export async function pickModel(
+	runtime: AccountsRuntime,
+	ctx: ExtensionContext,
+	options: PickerOptions = {},
+): Promise<void> {
+	const picked = await openModelPicker(runtime, ctx, options);
 	if (picked) await choose(runtime, ctx, picked);
 }
 
-/** /model: the picker, or with a model's exact name, that model at once. */
-export async function modelCommand(runtime: AccountsRuntime, ctx: ExtensionContext, args: string): Promise<void> {
+/** /model: the picker, with what you typed after it as its search, or with a model's exact name, that model at once. */
+export async function modelCommand(
+	runtime: AccountsRuntime,
+	ctx: ExtensionContext,
+	args: string,
+	options: PickerOptions = {},
+): Promise<void> {
 	if (args) {
 		const row = exactRow(rowsOf(runtime, ctx), args);
 		if (row) {
@@ -219,5 +228,5 @@ export async function modelCommand(runtime: AccountsRuntime, ctx: ExtensionConte
 			return;
 		}
 	}
-	await pickModel(runtime, ctx, args || undefined);
+	await pickModel(runtime, ctx, args ? { search: args } : options);
 }

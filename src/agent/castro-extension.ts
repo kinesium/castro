@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { reportToCasterm } from "../casterm/reporting.ts";
 import { askBeforeEditing, editAsker } from "./ask-before-editing.ts";
 import { registerAskTool } from "./ask-tool.ts";
+import { staysAwake } from "./awake.ts";
 import { backgroundInterface } from "./background.ts";
 import { takePackageNotices } from "./castro-package-installs.ts";
 import { checkpointTurns } from "./checkpoint-turns.ts";
@@ -9,6 +10,7 @@ import { agentAndEditor } from "./editor.ts";
 import { registerFileTools } from "./file-tools.ts";
 import { handoffs, handoffUnderWay } from "./handoff.ts";
 import { historyInterface } from "./history.ts";
+import { runsThatHold } from "./hold.ts";
 import { kalfaInterface } from "./kalfa.ts";
 import { kalfaCommand } from "./kalfa-command.ts";
 import { castroLook } from "./look/extension.ts";
@@ -55,6 +57,8 @@ export function castroExtension(pi: ExtensionAPI): void {
 	// ask once they have decided, and of your messages, as the location line's, which a message held for the continued
 	// session keeps.
 	handoffs(pi);
+	runsThatHold(pi);
+	staysAwake(pi);
 	releaseNotice(pi);
 	packageNotices(pi);
 }

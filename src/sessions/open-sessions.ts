@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { writeFileAtomically } from "../atomic-write.ts";
 import type { CastermPlace } from "../casterm/api.ts";
 import { processExists } from "../processes.ts";
+import type { HoldReason } from "../runs/hold.ts";
 import { PROCESS_TITLE } from "../setup/running.ts";
 import { socketPath } from "../socket-paths.ts";
 
@@ -50,6 +51,8 @@ export interface OpenSessionRecord {
 	context?: { tokens: number | null; window: number; percent: number | null };
 	/** How many commands its agent runs in the background, when it runs any. */
 	background?: number;
+	/** What its run holds for, while it works on nothing until that is over, and when it goes on, where that is known. */
+	hold?: { reason: HoldReason; until?: number };
 	/** When it last changed, in milliseconds since the epoch. */
 	updated: number;
 }

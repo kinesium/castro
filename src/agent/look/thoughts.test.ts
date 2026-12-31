@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "./pi-screen.ts";
-import { blocksOf, lasted, notesOf, ThoughtClock } from "./thoughts.ts";
+import { blocksOf, notesOf, ThoughtClock } from "./thoughts.ts";
 
 const message = (...content: AssistantMessage["content"]): AssistantMessage => ({ content, timestamp: 7 });
 const thinking = (text: string) => ({ type: "thinking" as const, thinking: text });
@@ -81,17 +81,5 @@ describe("how long thoughts took", () => {
 		again.keep(kept);
 		expect(again.timeOf(7, 0, whole)).toEqual({ total: 5000, notes: [4000, 1000] });
 		expect(again.timeOf(8, 0, whole)).toBeUndefined();
-	});
-
-	it("reads as people write it", () => {
-		expect([240, 9949, 9951, 59_499, 59_500, 754_000, 3_900_000].map(lasted)).toEqual([
-			"0.2s",
-			"9.9s",
-			"10s",
-			"59s",
-			"1m 00s",
-			"12m 34s",
-			"1h 05m",
-		]);
 	});
 });

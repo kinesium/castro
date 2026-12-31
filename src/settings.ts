@@ -15,6 +15,17 @@ export interface HandoffSettings {
 	threshold: number;
 	/** Tokens past which an idle session hands off before its prompt cache expires. */
 	idleThreshold: number;
+	/** The share of a limit window, in percent, past which a run with a context of that size hands off. */
+	nearLimit: number;
+}
+
+export interface RunSettings {
+	/** Whether a run holds at its account's limit until that resets; without it, Castro asks for another model. */
+	holdAtLimit: boolean;
+	/** Whether a run holds as its connection is lost or its provider fails, until that is over. */
+	holdAtFailure: boolean;
+	/** Whether the Mac stays awake while a run works or holds. */
+	keepAwake: boolean;
 }
 
 export interface HistorySettings {
@@ -44,13 +55,15 @@ export interface AccountListSettings {
 
 export interface Settings {
 	handoff: HandoffSettings;
+	runs: RunSettings;
 	history: HistorySettings;
 	look: LookSettings;
 	accounts: AccountListSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-	handoff: { automatic: true, threshold: 300_000, idleThreshold: 100_000 },
+	handoff: { automatic: true, threshold: 300_000, idleThreshold: 100_000, nearLimit: 98 },
+	runs: { holdAtLimit: true, holdAtFailure: true, keepAwake: true },
 	history: { indexMonths: 12 },
 	look: { motion: true },
 	accounts: { folders: [] },
@@ -76,7 +89,8 @@ export function settingsFile(home: string = homedir()): string {
 
 /** The file Castro writes when there is none: only comments, naming each setting and its default. */
 export function settingsTemplate(): string {
-	const { automatic, threshold, idleThreshold } = DEFAULT_SETTINGS.handoff;
+	const { automatic, threshold, idleThreshold, nearLimit } = DEFAULT_SETTINGS.handoff;
+	const { holdAtLimit, holdAtFailure, keepAwake } = DEFAULT_SETTINGS.runs;
 	const number = (value: number) => value.toLocaleString("en-US").replaceAll(",", "_");
 	return [
 		"# Castro's settings: only what you change from Castro's defaults. Each session reads them as it starts.",
@@ -90,6 +104,18 @@ export function settingsTemplate(): string {
 		`# threshold = ${number(threshold)}`,
 		"# Tokens past which an idle session hands off before its prompt cache expires.",
 		`# idle-threshold = ${number(idleThreshold)}`,
+		"# How much of a limit of its account's may be used, in percent, before a run with a context past idle-threshold",
+		"# hands off and goes on from there, so that what goes on after the limit's reset is small.",
+		`# near-limit = ${nearLimit}`,
+		"",
+		"[runs]",
+		"# A run that stops for something that passes holds until that is over, and goes on by itself from where it stopped.",
+		"# Whether it does at its account's limit, until that resets. Without it, Castro asks which model goes on.",
+		`# hold-at-limit = ${holdAtLimit}`,
+		"# Whether it does as the connection is lost or the provider fails.",
+		`# hold-at-failure = ${holdAtFailure}`,
+		"# Whether the Mac stays awake while a run works or holds. Closing its lid still puts it to sleep.",
+		`# keep-awake = ${keepAwake}`,
 		"",
 		"[history]",
 		"# How many months of sessions the history index keeps, by when each was last active; older ones are dropped from",
@@ -155,11 +181,20 @@ export function parseSettings(text: string): ReadSettings {
 	}
 	const problems: string[] = [];
 	const handoff = { ...DEFAULT_SETTINGS.handoff };
+	const runs = { ...DEFAULT_SETTINGS.runs };
 	const history: HistorySettings = { ...DEFAULT_SETTINGS.history };
 	const look = { ...DEFAULT_SETTINGS.look };
 	const accounts: AccountListSettings = { folders: [] };
+	/** What reads each table's settings, and says what is wrong with one, if anything; the account lists are read apart. */
+	const readers = new Map<string, (key: string, setting: unknown) => string | undefined>([
+		["handoff", (key, setting) => readHandoff(handoff, key, setting)],
+		["runs", (key, setting) => readRuns(runs, key, setting)],
+		["history", (key, setting) => readHistory(history, key, setting)],
+		["look", (key, setting) => readLook(look, key, setting)],
+	]);
 	for (const [name, value] of Object.entries(document)) {
-		if (name !== "handoff" && name !== "history" && name !== "look" && name !== ACCOUNTS_TABLE) {
+		const read = readers.get(name);
+		if (!read && name !== ACCOUNTS_TABLE) {
 			problems.push(`${name} is not a setting Castro knows; it keeps its default`);
 			continue;
 		}
@@ -168,21 +203,16 @@ export function parseSettings(text: string): ReadSettings {
 			continue;
 		}
 		for (const [key, setting] of Object.entries(value)) {
-			if (name === ACCOUNTS_TABLE) {
+			if (!read) {
 				const problem = readAccountList(accounts, key, setting);
 				if (problem) problems.push(`${name}.${tomlKey(key)} ${problem}; it is left out`);
 				continue;
 			}
-			const problem =
-				name === "handoff"
-					? readHandoff(handoff, key, setting)
-					: name === "look"
-						? readLook(look, key, setting)
-						: readHistory(history, key, setting);
+			const problem = read(key, setting);
 			if (problem) problems.push(`${name}.${key} ${problem}; it keeps its default`);
 		}
 	}
-	return { settings: { handoff, history, look, accounts }, problems };
+	return { settings: { handoff, runs, history, look, accounts }, problems };
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise. */
@@ -203,6 +233,22 @@ function readLook(look: LookSettings, key: string, setting: unknown): string | u
 	return undefined;
 }
 
+/** The settings of a run, by their keys in the file. */
+const RUN_KEYS = new Map<string, keyof RunSettings>([
+	["hold-at-limit", "holdAtLimit"],
+	["hold-at-failure", "holdAtFailure"],
+	["keep-awake", "keepAwake"],
+]);
+
+/** Reads one of the runs' settings; says what is wrong with it, if anything. */
+function readRuns(runs: RunSettings, key: string, setting: unknown): string | undefined {
+	const known = RUN_KEYS.get(key);
+	if (!known) return "is not a setting Castro knows";
+	if (typeof setting !== "boolean") return "should be true or false";
+	runs[known] = setting;
+	return undefined;
+}
+
 /** Reads one of the handoff's settings; says what is wrong with it, if anything. */
 function readHandoff(handoff: HandoffSettings, key: string, setting: unknown): string | undefined {
 	switch (key) {
@@ -217,6 +263,12 @@ function readHandoff(handoff: HandoffSettings, key: string, setting: unknown): s
 			if (tokens < LEAST_THRESHOLD) return `= ${tokens} is below the least, ${LEAST_THRESHOLD} tokens`;
 			if (key === "threshold") handoff.threshold = tokens;
 			else handoff.idleThreshold = tokens;
+			return undefined;
+		}
+		case "near-limit": {
+			const share = wholeNumber(setting);
+			if (share === undefined || share < 1 || share > 100) return "should be a whole number of percent, 1 to 100";
+			handoff.nearLimit = share;
 			return undefined;
 		}
 		default:

@@ -13,6 +13,7 @@ import { reportTitle } from "../casterm/reporting.ts";
 import { thisBuild } from "../cli/version.ts";
 import { promptTitle } from "../history/session-facts.ts";
 import { log } from "../log.ts";
+import { holdLine } from "../runs/hold.ts";
 import { type SessionAnswer, type SessionCommand, serveSessionCommands } from "../sessions/commands.ts";
 import {
 	type OpenSessionRecord,
@@ -26,6 +27,7 @@ import { ensureSocketDir } from "../socket-paths.ts";
 import { workspaceRoot } from "../workspace.ts";
 import { dismissDialog } from "./agent-tui.ts";
 import { backgroundCommands } from "./background-tools.ts";
+import { currentHold, onHoldChange } from "./hold.ts";
 import { isOwnOverlay, promptQuestion } from "./own-overlays.ts";
 import { sessionModel } from "./routed-model.ts";
 import { describeToolCall, oneLine, SessionStateTracker } from "./session-state.ts";
@@ -287,6 +289,11 @@ export function openSession(pi: ExtensionAPI): void {
 			backgroundCommands().onChange(() => {
 				const running = backgroundCommands().running() || undefined;
 				if (shared.record && shared.record.background !== running) publish({ background: running });
+			});
+			onHoldChange(() => {
+				const hold = currentHold();
+				tracker.held(hold && holdLine(hold, Date.now()));
+				publish({ hold: hold && { reason: hold.reason, until: hold.until } });
 			});
 			// Synchronous, so a record never outlives its agent when it exits on its own.
 			process.once("exit", withdraw);

@@ -18,11 +18,28 @@ describe("Castro's settings", () => {
 	});
 
 	it("take what you change, in kebab-case under [handoff]", () => {
-		const read = parseSettings("[handoff]\nautomatic = false\nthreshold = 200_000\nidle-threshold = 80_000\n");
+		const read = parseSettings(
+			"[handoff]\nautomatic = false\nthreshold = 200_000\nidle-threshold = 80_000\nnear-limit = 95\n",
+		);
 		expect(read).toEqual({
-			settings: { ...DEFAULT_SETTINGS, handoff: { automatic: false, threshold: 200_000, idleThreshold: 80_000 } },
+			settings: {
+				...DEFAULT_SETTINGS,
+				handoff: { automatic: false, threshold: 200_000, idleThreshold: 80_000, nearLimit: 95 },
+			},
 			problems: [],
 		});
+		expect(parseSettings("[handoff]\nnear-limit = 0.98\n").problems).toEqual([
+			"handoff.near-limit should be a whole number of percent, 1 to 100; it keeps its default",
+		]);
+	});
+
+	it("take what a run does that stops for something that passes, under [runs]", () => {
+		const read = parseSettings("[runs]\nhold-at-limit = false\nkeep-awake = false\nhold = 3\nhold-at-failure = 1\n");
+		expect(read.settings.runs).toEqual({ holdAtLimit: false, holdAtFailure: true, keepAwake: false });
+		expect(read.problems).toEqual([
+			"runs.hold is not a setting Castro knows; it keeps its default",
+			"runs.hold-at-failure should be true or false; it keeps its default",
+		]);
 	});
 
 	it("take how long the history keeps sessions, under [history]", () => {

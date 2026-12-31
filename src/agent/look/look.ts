@@ -17,6 +17,7 @@ import {
 	type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 import { log } from "../../log.ts";
+import type { Hold } from "../../runs/hold.ts";
 import { fromText, type Line, type Row, run, textLines, toText } from "../../tui/ink.ts";
 import { keySign } from "../../tui/key-signs.ts";
 import { Motion } from "../../tui/motion.ts";
@@ -76,8 +77,10 @@ export class Look {
 	/** How many turns have ended, and whether the last one failed. */
 	turnsEnded = 0;
 	hasFailed = false;
-	/** How long the turn that goes on has worked, without the time it waited for you. */
+	/** How long the turn that goes on has worked, without the time it waited for you or held. */
 	turnTime: (() => number) | undefined;
+	/** What the turn holds for, while it does. */
+	hold: Hold | undefined;
 	plan: Plan | undefined;
 	/** The key that moves the command the agent waits on to the background, once there is one. */
 	moveKey: string | undefined;
@@ -240,6 +243,7 @@ export class Look {
 		this.landing.reset();
 		this.#room = undefined;
 		this.turnTime = undefined;
+		this.hold = undefined;
 		this.plan = undefined;
 		this.isWaiting = false;
 	}
@@ -392,9 +396,10 @@ export class Look {
 			if (!SHOWS_ITSELF.test(message)) this.told("said", message);
 		};
 		screen.showWarning = (message) => this.told("warning", message);
-		// What a last try failed with is on the page already.
-		screen.showError = (message) =>
-			this.told("error", message.replace(/^(Retry failed after \d+ attempts?): .*$/s, "$1"));
+		// What the last try failed with, and after how many, is on the page already.
+		screen.showError = (message) => {
+			if (!/^Retry failed after \d+ attempts?:/.test(message)) this.told("error", message);
+		};
 		// What it suggests sends the bug to pi's developers, who know nothing of Castro.
 		screen.suggestBugReport = () => {};
 		const notices = screen as unknown as {

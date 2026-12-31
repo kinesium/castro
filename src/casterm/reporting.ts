@@ -1,10 +1,11 @@
 // The agent's state in Casterm's sidebar and tabs, what it asks, and the command that resumes its session after a
 // restart. Casterm reads other agents' state off their screens; Castro's own word is exact and says what it asks.
-import type { EventEmitter } from "node:events";
-import { setImmediate as nextMacrotask } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { currentHold, onHoldChange } from "../agent/hold.ts";
 import { isOwnOverlay, promptQuestion } from "../agent/own-overlays.ts";
+import { quitsForGood, watchStopSignals } from "../agent/stopping.ts";
 import { log } from "../log.ts";
+import { holdText } from "../runs/hold.ts";
 import { CastermApi, type CastermPlace, castermPlace } from "./api.ts";
 
 export type AgentState = "idle" | "working" | "blocked";
@@ -69,62 +70,6 @@ export function resumeCommand(path: string | undefined): string[] | undefined {
 	return path ? ["castro", "--session", path] : undefined;
 }
 
-let stoppedBySignal = false;
-let terminalLost = false;
-let restarting = false;
-let watchingSignals = false;
-
-/** The errors of a standard stream whose terminal went away, as pi's interactive mode counts them. */
-const DEAD_TERMINAL_ERRORS = new Set(["EIO", "EPIPE", "ENOTCONN", "ENOTTY"]);
-
-/** Keeps the pane's resume command as the agent quits to start again in the same process, which reports anew. */
-export function keepPaneForRestart(): void {
-	restarting = true;
-}
-
-/**
- * Whether the agent quits for good: not to start again in its place, and not stopped by a signal or the loss of its
- * terminal, as Casterm's end stops it before Casterm resumes the session. Asked as the session shuts down, and answered
- * after a macrotask, since pi's own handlers may get there before the listeners that tell.
- */
-export async function quitsForGood(): Promise<boolean> {
-	await nextMacrotask();
-	return !stoppedBySignal && !terminalLost && !restarting;
-}
-
-/**
- * Calls back when a standard stream fails as one does whose terminal went away, which pi's interactive mode quits on.
- * It only listens: an error that is no terminal's going away is thrown on, as Node would, when no other listener takes
- * it.
- */
-export function onTerminalLost(streams: readonly EventEmitter[], lost: () => void): void {
-	for (const stream of streams) {
-		stream.on("error", (error: NodeJS.ErrnoException) => {
-			if (error.code && DEAD_TERMINAL_ERRORS.has(error.code)) lost();
-			else if (stream.listenerCount("error") === 1) throw error;
-		});
-	}
-}
-
-/**
- * pi ends the session with reason "quit" when you quit, when it gets SIGHUP or SIGTERM, and when its terminal goes
- * away, which on a busy Mac can reach pi before the signal. Only your quitting may give up the resume command. Called
- * only once pi's interactive mode has installed its own handlers, which exit the process; a listener alone would keep
- * Node from exiting on these signals.
- */
-function watchStopSignals(): void {
-	if (watchingSignals) return;
-	watchingSignals = true;
-	for (const signal of ["SIGHUP", "SIGTERM"] as const) {
-		process.on(signal, () => {
-			stoppedBySignal = true;
-		});
-	}
-	onTerminalLost([process.stdin, process.stdout, process.stderr], () => {
-		terminalLost = true;
-	});
-}
-
 // At module level, so it outlives the extension runtime that pi rebuilds when it replaces the session.
 const place = castermPlace();
 const channel = place && new CastermChannel(place);
@@ -145,7 +90,9 @@ export function reportToCasterm(pi: ExtensionAPI): void {
 	let question: { title?: string } | undefined;
 	const report = (state: AgentState) => {
 		if (!active) return;
-		channel.setState(question ? { state: "blocked", message: question.title, resume } : { state, resume });
+		if (question) return channel.setState({ state: "blocked", message: question.title, resume });
+		const hold = currentHold();
+		channel.setState({ state, resume, ...(hold ? { message: holdText(hold, Date.now()) } : {}) });
 	};
 	const reportCurrent = (ctx: ExtensionContext) => report(ctx.isIdle() ? "idle" : "working");
 
@@ -165,6 +112,11 @@ export function reportToCasterm(pi: ExtensionAPI): void {
 	});
 	pi.on("agent_start", () => report("working"));
 	pi.on("agent_settled", () => report("idle"));
+	let stopFollowing = () => {};
+	pi.on("session_start", () => {
+		stopFollowing();
+		stopFollowing = onHoldChange(() => report("working"));
+	});
 	pi.on("ui_prompt_start", (event) => {
 		if (isOwnOverlay(event.kind)) return;
 		question = { title: promptQuestion(event.kind, event.title) };

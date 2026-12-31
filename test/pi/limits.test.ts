@@ -1,7 +1,7 @@
-// The limit prompt with the built castro (the spec's "Providers and accounts"): an account that hits a limit opens the
-// /model picker, headed by what ran out and when it resets; the model you pick carries the work on, or past the size a
-// switch hands off at, a continued session on it does; Esc leaves the session stopped. pi never asks the spent account
-// again.
+// The limit prompt with the built castro (the spec's "Providers and accounts"), where the settings have no run hold at a
+// limit: an account that hits one opens the /model picker, headed by what ran out and when it resets; the model you pick
+// carries the work on, or past the size a switch hands off at, a continued session on it does; Esc leaves the session
+// stopped. pi never asks the spent account again.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect } from "vitest";
@@ -10,23 +10,12 @@ import { settingsFile } from "../../src/settings.ts";
 import { AGENT_READY, STARTUP_MS } from "../support/sandbox.ts";
 import { addLogin, answers, sessions } from "./account-sessions.ts";
 import { test } from "./fixtures.ts";
-import { type ScriptStep, scriptedModel } from "./scripted-model.ts";
+import { fiveHourLimit, scriptedModel } from "./scripted-model.ts";
 
-/** A request refused as Anthropic refuses one past a subscription's 5-hour limit, which resets in two hours. */
-function fiveHourLimit(): ScriptStep {
-	return {
-		error: {
-			message:
-				'429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."}}',
-			status: 429,
-			headers: {
-				"anthropic-ratelimit-unified-status": "rejected",
-				"anthropic-ratelimit-unified-representative-claim": "five_hour",
-				"anthropic-ratelimit-unified-reset": String(Math.floor(Date.now() / 1000) + 2 * 3600),
-				"retry-after": "7200",
-			},
-		},
-	};
+/** Has no run hold at a limit, beside what else the settings say. */
+function askAtLimits(home: string, settings = ""): void {
+	mkdirSync(join(home, ".castro"), { recursive: true });
+	writeFileSync(settingsFile(home), `[runs]\nhold-at-limit = false\n${settings}`);
 }
 
 async function eventually(check: () => boolean, what: string, ms = 20_000): Promise<void> {
@@ -41,6 +30,7 @@ describe("the limit prompt", () => {
 	test("opens the picker as the session's account hits a limit, and the model you pick carries the work on", async ({
 		sandbox,
 	}) => {
+		askAtLimits(sandbox.home);
 		const model = scriptedModel(sandbox, [
 			{ toolCalls: [{ name: "bash", arguments: { command: "echo first-step" } }] },
 			fiveHourLimit(),
@@ -116,6 +106,7 @@ describe("the limit prompt", () => {
 	});
 
 	test("Esc leaves the session stopped, which never asks the spent account again", async ({ sandbox }) => {
+		askAtLimits(sandbox.home);
 		const model = scriptedModel(sandbox, [fiveHourLimit(), { text: "Asked again." }, { text: "Hello again." }]);
 		const agent = sandbox.startTerminal([...model.args], { env: model.env });
 		try {
@@ -147,8 +138,7 @@ describe("the limit prompt", () => {
 	test("past the size a switch hands off at, a continued session on the account you pick carries the work on", async ({
 		sandbox,
 	}) => {
-		mkdirSync(join(sandbox.home, ".castro"), { recursive: true });
-		writeFileSync(settingsFile(sandbox.home), "[handoff]\nidle-threshold = 10_000\n");
+		askAtLimits(sandbox.home, "[handoff]\nidle-threshold = 10_000\n");
 		const handoff = ["## What I was doing", "Reading the log.", "## What comes next", "Read the rest."].join("\n\n");
 		const model = scriptedModel(sandbox, [fiveHourLimit(), { text: handoff }, { text: "Read the rest." }]);
 		addLogin(sandbox.agentDir, "castro-test-2", "work");

@@ -61,13 +61,14 @@ function plainText(markdown: string): string {
 }
 
 /**
- * The state an open session publishes, moved on by pi's events: what its runs make it, working, idle or failed, and a
- * question that waits on you over that, as long as it is open.
+ * The state an open session publishes, moved on by pi's events: what its runs make it, working, idle or failed, what
+ * a run that works holds for over that, and over both a question that waits on you, as long as it is open.
  */
 export class SessionStateTracker {
 	readonly #now: () => number;
 	#base: TrackedState;
 	#prompt: { since: number; title?: string } | undefined;
+	#held: string | undefined;
 	/** How the run that ended last ended, until it settles. */
 	#ended: { error?: string; aborted: boolean } | undefined;
 
@@ -78,7 +79,13 @@ export class SessionStateTracker {
 
 	get current(): TrackedState {
 		const prompt = this.#prompt;
-		return prompt ? { state: "waiting", since: prompt.since, detail: prompt.title } : this.#base;
+		if (prompt) return { state: "waiting", since: prompt.since, detail: prompt.title };
+		return this.#held && this.#base.state === "working" ? { ...this.#base, detail: this.#held } : this.#base;
+	}
+
+	/** The run holds, in a line of what for, or no longer. */
+	held(says: string | undefined): void {
+		this.#held = says;
 	}
 
 	#set(state: TrackedState["state"], detail?: string): void {
@@ -89,6 +96,7 @@ export class SessionStateTracker {
 	/** A session started, or replaced the last, working if pi is in a run. */
 	started(idle: boolean): void {
 		this.#prompt = undefined;
+		this.#held = undefined;
 		this.#ended = undefined;
 		this.#set(idle ? "idle" : "working");
 	}
