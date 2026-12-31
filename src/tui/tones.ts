@@ -1,6 +1,7 @@
-// The colors of Castro's terminal UI, made from the ones your terminal reports: three inks between its text and its
-// background, and its own blue, yellow, green and red for what works, asks, is done and failed. An ink that would be
-// hard to read moves away from the background until it is not, so every theme reads well.
+// The colors of Castro's terminal UI. A terminal that wears one of the themes Castro shares with Casterm and Booster is
+// known by its colors, and gives each thing the theme's own for it. Any other one's are made from what it reports: three
+// inks between its text and its background, and its own blue, yellow, green and red for what works, asks, is done and
+// failed. An ink that would be hard to read moves away from the background until it is not.
 import {
 	type Color,
 	colorToRgb,
@@ -13,6 +14,7 @@ import {
 	type TerminalColors,
 	type TextStyle,
 } from "@earendil-works/pi-tui";
+import { type SyntaxColors, type Theme, themeWornBy } from "./themes.ts";
 
 export interface Tones {
 	dark: boolean;
@@ -34,14 +36,21 @@ export interface Tones {
 	link: Color;
 	/** The lamp, which on a bright ground has to be a color to be a light. */
 	lamp: Color;
+	/** The colors of code, where the terminal wears a theme that has some. */
+	syntax?: SyntaxColors;
+	/** What moves in the dark around the lamp: sparks over embers, or the light of water. */
+	air: Theme["air"];
 }
 
-/** What a terminal that reports no colors is taken to have, whose look is Casterm's: Dusk or Day. */
+/** The name of a tone that something is written in. */
+export type Ink = keyof Omit<Tones, "dark" | "syntax" | "air">;
+
+/** What a terminal that reports no colors is taken to have: Ember's, or its like on a bright ground. */
 const FALLBACK = {
 	dark: {
-		foreground: "#e8e0da",
-		background: "#3e3642",
-		hues: ["#ff9398", "#90e7b6", "#fcd08b", "#9bbbf5", "#e9a7e3", "#a4dff2"],
+		foreground: "#f9f4f2",
+		background: "#150c09",
+		hues: ["#ff958d", "#6ed79c", "#fcba43", "#86c5fa", "#c3a1ff", "#6cd3fa"],
 	},
 	light: {
 		foreground: "#373547",
@@ -84,6 +93,8 @@ function readable(color: Color, toward: Color, ground: Color, least: number): Co
 
 /** The tones of a terminal's colors; `guess` is what one that does not report its background is taken for. */
 export function tonesOf(reported: TerminalColors, guess: "dark" | "light" = "dark"): Tones {
+	const theme = themeWornBy(reported);
+	if (theme) return tonesOfTheme(theme);
 	const rgb = (color: { r: number; g: number; b: number }) => rgbColor(color.r, color.g, color.b);
 	const background = reported.background && rgb(reported.background);
 	const foreground = reported.foreground && rgb(reported.foreground);
@@ -113,6 +124,31 @@ export function tonesOf(reported: TerminalColors, guess: "dark" | "light" = "dar
 		failed: hue(1),
 		link: hue(6),
 		lamp: isDark ? mixed(asks, parseColor("#ffffff"), 0.6) : parseColor("#f0a62f"),
+		air: "embers",
+	};
+}
+
+/** The tones of a theme, which names a color for each thing. */
+export function tonesOfTheme({ colors, syntax, air }: Theme): Tones {
+	const ground = colors["paper-deep"];
+	return {
+		dark: luminance(ground) < luminance(colors.ink),
+		ground,
+		text: colors.ink,
+		soft: colors["ink-2"],
+		muted: colors.muted,
+		faint: colors.faint,
+		line: colors.rule,
+		accent: colors.accent,
+		works: colors.working,
+		acts: readable(mixed(colors.working, ground, 0.2), colors.ink, ground, 4.5),
+		asks: colors.waiting,
+		done: colors.ok,
+		failed: colors.stop,
+		link: colors["git-modified"],
+		lamp: mixed(colors.waiting, colors.ink, 0.6),
+		syntax,
+		air,
 	};
 }
 

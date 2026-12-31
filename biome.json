@@ -6,7 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["**", "!build/pi"]
+		"includes": ["**", "!build/pi", "!src/tui/themes"]
 	},
 	"formatter": {
 		"enabled": true,
