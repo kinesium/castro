@@ -323,7 +323,7 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
 - `/review` lists the last turn, the session, the task and the earlier turns.
   Enter opens what one changed in Casterm, a pane beside the agent with every file in one scroll, where you revert a change, the lines you selected or a file, and can put back what you reverted; in any other terminal it names the `git diff` that shows the same.
   u undoes a whole turn, in any terminal, once you confirm: a file changed since goes back only where the turn's change still fits, and Castro names those it left.
-  Your next message tells the agent what you reverted.
+  Your next message tells the agent what you reverted, on a line of its own that the page shows dimmed below what you wrote.
 - "Ask before editing" is a per-session switch, `/ask` or Ctrl+Option+Shift+P, that turns every edit into a proposed edit you accept, adjust or reject.
   A form in the agent shows its diff and asks whether you take it, one edit at a time in the order the agent made them; the agent is told how you changed an edit, or what you said when you rejected it, and one you accept is merged into a file that changed while you looked.
   In Casterm, e opens it beside the agent as one text, where the lines the edit takes away stand between the others and what you leave is what you accept, there or in the form; closing it there without an answer leaves the form asking.
@@ -360,7 +360,7 @@ The editor is Casterm's, and so are its language servers; in any other terminal,
   - Waiting for you: a question or a confirmation waits on you, with its title.
   - Idle: no run, with the start of the last answer, or "stopped" after a stopped run.
   - Failed: the last run ended in an error, with the error.
-  A session's title is the name you gave it, or else its first prompt, without its location line.
+  A session's title is the name you gave it, or else its first prompt, without the lines Castro added to it.
   Castro's own sheets, such as `/sessions`, ask nothing of you, so they leave the state alone.
 - In Casterm the agent also reports its state, its title or what it asks, which its sidebar and tabs show, and the command that resumes its session, which Casterm runs after a restart.
 - The orchestrator lists every open session by workspace, the workspaces in the order of their most pressing session, and in each, those waiting for you first: questions, the longest waiting first, then failed and idle sessions, the latest first, then those working.
