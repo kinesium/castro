@@ -14,6 +14,7 @@ import { thisBuild } from "../cli/version.ts";
 import { log } from "../log.ts";
 import { type InstallLayout, installLayout, readCurrent } from "../setup/install-layout.ts";
 import { installedVersionOfThisProcess } from "../setup/running.ts";
+import { keepWearing, wearNoMore } from "../tui/wearing.ts";
 import { backgroundCommands } from "./background-tools.ts";
 import { startingEnvironment } from "./environment.ts";
 import { currentHold } from "./hold.ts";
@@ -177,6 +178,8 @@ function becomeAtExit(execve: Execve, program: Program, env: NodeJS.ProcessEnv):
 	const exit = exiting.reallyExit.bind(process);
 	exiting.reallyExit = (code: number) => {
 		if (code === 0) become(execve, program, env);
+		// Nothing took this process's place.
+		wearNoMore();
 		return exit(code);
 	};
 }
@@ -240,7 +243,7 @@ async function restart(ctx: ExtensionCommandContext, newSession: boolean): Promi
 	if (newSession) await stopRun();
 	endsToRestart();
 	await stopRun();
-	becomeAtExit(execve, program, restartEnvironment(startingEnvironment(), piArgs));
+	becomeAtExit(execve, program, keepWearing(restartEnvironment(startingEnvironment(), piArgs)));
 	ctx.shutdown();
 }
 

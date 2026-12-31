@@ -36,6 +36,9 @@ export interface HistorySettings {
 }
 
 export interface LookSettings {
+	/** The theme the terminal wears while Castro draws in it, or `terminal` for the colors it has itself. Where it is not
+	 * named, it is Ember, unless the terminal has one of the themes already. */
+	theme?: string;
 	/** Whether things move: the lamp, what works, and what opens. Without it everything is where it goes at once. */
 	motion: boolean;
 }
@@ -126,6 +129,10 @@ export function settingsTemplate(): string {
 		"# delete-sessions-after-months = 24",
 		"",
 		"[look]",
+		"# The theme your terminal wears while Castro runs in it: ember, deep-water, agent-light, smoke, plum, frost, one of",
+		"# your own in ~/.castro/themes, or terminal for the colors it has itself. /look shows them all. In Casterm and",
+		"# Booster Castro has the theme of the window.",
+		'# theme = "ember"',
 		"# Whether things move in the agent: the lamp, what works, and what opens. Without it nothing moves by itself, which",
 		"# also suits a slow connection.",
 		`# motion = ${DEFAULT_SETTINGS.look.motion}`,
@@ -227,6 +234,11 @@ function wholeNumber(setting: unknown): number | undefined {
 
 /** Reads one of the look's settings; says what is wrong with it, if anything. */
 function readLook(look: LookSettings, key: string, setting: unknown): string | undefined {
+	if (key === "theme") {
+		if (typeof setting !== "string" || !setting) return "should be the name of a theme";
+		look.theme = setting;
+		return undefined;
+	}
 	if (key !== "motion") return "is not a setting Castro knows";
 	if (typeof setting !== "boolean") return "should be true or false";
 	look.motion = setting;

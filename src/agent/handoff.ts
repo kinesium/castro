@@ -49,6 +49,7 @@ import { digestOf, factsText, textOf } from "../history/session-facts.ts";
 import { log } from "../log.ts";
 import { DEFAULT_SETTINGS, ensureSettingsFile, readSettings, type Settings, settingsFile } from "../settings.ts";
 import { taskBrief } from "../tasks/tasks.ts";
+import { themeProblem } from "../tui/wearing.ts";
 import { windowWhat } from "../usage/limit-hits.ts";
 import { readProviderLimits, windowNearLimit } from "../usage/limit-windows.ts";
 import { ensureProjectDir } from "../workspace.ts";
@@ -202,8 +203,10 @@ export function handoffLimit(contextWindow: number | undefined): number | undefi
 
 function readTheSettings(ctx: ExtensionContext): void {
 	if (ctx.mode === "tui") ensureSettingsFile();
-	const { settings, problems } = readSettings();
+	const { settings, problems: found } = readSettings();
 	shared.settings = settings;
+	const ofTheme = themeProblem(settings.look.theme);
+	const problems = ofTheme ? [...found, ofTheme] : found;
 	const told = problems.join("\n");
 	if (told === shared.warned) return;
 	shared.warned = told;

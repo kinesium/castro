@@ -9,7 +9,10 @@ export interface TerminalOptions {
 	env: Record<string, string>;
 	cols?: number;
 	rows?: number;
-	/** The colors it reports to a program that asks, as the pictures of Castro's terminal UI need; none by default. */
+	/**
+	 * The colors it has at first, which it tells a program that asks and changes for one that wants others, as the
+	 * pictures of Castro's terminal UI need; none by default.
+	 */
 	colors?: ReportedColors;
 	/** What it answers a program that asks about pictures by Kitty's protocol; nothing by default. */
 	pictures?: ReportedPictures;
@@ -35,6 +38,22 @@ export interface TerminalExit {
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a query starts with Esc.
 const COLOR_QUERIES = /\x1b\](?:(10|11);\?|4;(\d+);\?)/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: so does what sets a color.
+const COLOR_CHANGES = /\x1b\](10|11|4|104|110|111)(?:;([#\da-f;]+))?\x1b\\/g;
+
+/** What a program's output makes of the colors: those it sets (OSC 4, 10 and 11), or the first ones again (104 to 111). */
+function changedColors(data: string, colors: ReportedColors, first: ReportedColors): ReportedColors {
+	const changed = { ...colors, ansi: [...colors.ansi] };
+	for (const [, what, given] of data.matchAll(COLOR_CHANGES)) {
+		if (what === "104") changed.ansi = [...first.ansi];
+		else if (what === "4") {
+			const parts = given?.split(";") ?? [];
+			for (let at = 0; at + 1 < parts.length; at += 2) changed.ansi[Number(parts[at])] = parts[at + 1] ?? "";
+		} else if (what === "10" || what === "110") changed.foreground = given ?? first.foreground;
+		else changed.background = given ?? first.background;
+	}
+	return changed;
+}
 
 /** The answers to the color queries in a program's output (OSC 4, 10 and 11), which the headless xterm.js leaves. */
 function colorReplies(data: string, colors: ReportedColors): string {
@@ -74,13 +93,17 @@ export class TerminalSession {
 	readonly #terminal: xterm.Terminal;
 	#running = true;
 	#output = "";
+	#colors: ReportedColors | undefined;
 
 	private constructor(pty: IPty, terminal: xterm.Terminal, { colors, pictures }: TerminalOptions) {
 		this.#pty = pty;
 		this.#terminal = terminal;
 		pty.onData((data) => {
 			this.#output += data;
-			if (colors) pty.write(colorReplies(data, colors));
+			if (colors) {
+				this.#colors = changedColors(data, this.#colors ?? colors, colors);
+				pty.write(colorReplies(data, this.#colors));
+			}
 			if (pictures) pty.write(pictureReplies(data, pictures));
 			terminal.write(data);
 		});
@@ -106,6 +129,11 @@ export class TerminalSession {
 			env: { TERM: "xterm-256color", ...options.env },
 		});
 		return new TerminalSession(pty, new Terminal({ cols, rows, allowProposedApi: true }), options);
+	}
+
+	/** The colors it has now, if it has any to tell. */
+	get colors(): ReportedColors | undefined {
+		return this.#colors;
 	}
 
 	/** The terminal behind the screen, for its cells' colors. */

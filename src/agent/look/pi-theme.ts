@@ -38,6 +38,9 @@ export function dressPiTheme(dress: (theme: Theme) => Theme): void {
 
 export const isSystemTheme = (theme: Theme | undefined): boolean => theme?.name === SYSTEM_THEME;
 
+/** Whether you chose a theme of pi's by name, which was made for the ground your terminal has itself. */
+export const isPiThemeChosen = (): boolean => own !== undefined && !isSystemTheme(own);
+
 /** The tones for pi's theme: made of the terminal's colors, or of those of a theme you chose. */
 export function tonesFor(theme: Theme | undefined, reported: TerminalColors): Tones {
 	if (!theme || isSystemTheme(theme)) return tonesOf(reported, theme?.appearance);
@@ -60,6 +63,7 @@ type ThemeBackgrounds = ConstructorParameters<typeof Theme>[1];
 /** pi's own theme in the look's colors. */
 export function lookTheme(tones: Tones, mode: TerminalColorMode): Theme {
 	const { text, soft, muted, faint, line, accent, works, asks, done, failed, link, ground } = tones;
+	const code = tones.syntax ?? { comment: muted, keyword: accent, func: works, string: done, number: asks, type: link };
 	const hex = (color: Color) => {
 		const kept = asked(color, mode);
 		return kept.kind === "indexed" ? kept.index : colorToHex(kept);
@@ -97,13 +101,13 @@ export function lookTheme(tones: Tones, mode: TerminalColorMode): Theme {
 		toolDiffAdded: hex(done),
 		toolDiffRemoved: hex(failed),
 		toolDiffContext: hex(faint),
-		syntaxComment: hex(muted),
-		syntaxKeyword: hex(accent),
-		syntaxFunction: hex(works),
+		syntaxComment: hex(code.comment),
+		syntaxKeyword: hex(code.keyword),
+		syntaxFunction: hex(code.func),
 		syntaxVariable: hex(text),
-		syntaxString: hex(done),
-		syntaxNumber: hex(asks),
-		syntaxType: hex(link),
+		syntaxString: hex(code.string),
+		syntaxNumber: hex(code.number),
+		syntaxType: hex(code.type),
 		syntaxOperator: hex(text),
 		syntaxPunctuation: hex(text),
 		thinkingOff: hex(line),

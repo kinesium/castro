@@ -22,6 +22,7 @@ import { fromText, type Line, type Row, run, textLines, toText } from "../../tui
 import { keySign } from "../../tui/key-signs.ts";
 import { Motion } from "../../tui/motion.ts";
 import { mixed, Paint } from "../../tui/tones.ts";
+import { dressTerminal, onTerminalColors, terminalColors } from "../../tui/wearing.ts";
 import { workspaceRoot } from "../../workspace.ts";
 import { rememberTui } from "../agent-tui.ts";
 import { linkerFor, PathResolver } from "../links.ts";
@@ -33,8 +34,8 @@ import { type About, Landing, type LandingView } from "./landing.ts";
 import { Page, Told } from "./page.ts";
 import type { View } from "./part.ts";
 import { AssistantPart, StepPart, troubleRows } from "./parts.ts";
-import { boxOf, noteTerminalColors, onPiScreen, type PiScreen, reportedColors, type ScreenPart } from "./pi-screen.ts";
-import { dressPiTheme, isSystemTheme, lookTheme, piTheme, tonesFor } from "./pi-theme.ts";
+import { boxOf, onPiScreen, type PiScreen, type ScreenPart } from "./pi-screen.ts";
+import { dressPiTheme, isPiThemeChosen, isSystemTheme, lookTheme, piTheme, tonesFor } from "./pi-theme.ts";
 import { castermShows } from "./pictures.ts";
 import { selectionBegins, selectWords } from "./selection.ts";
 import { Facts, type SessionFacts } from "./session-facts.ts";
@@ -129,6 +130,14 @@ export class Look {
 		if (this.#paint?.colors !== colors || this.#paint?.theme !== theme || !this.#paint)
 			this.#paint = { paint: new Paint(tonesFor(theme, colors ?? {}), getTerminalColorMode()), colors, theme };
 		return this.#paint.paint;
+	}
+
+	/** Draws in the terminal's colors as Castro changed them, which pi would ask it for only the next time. */
+	recolor(colors: TerminalColors): void {
+		this.screen.themeController.applyTerminalColors(colors);
+		// Of two themes with the same colors for a terminal, the one of the code may still be another.
+		this.#paint = undefined;
+		this.screen.ui.invalidate();
 	}
 
 	/** The key of one of pi's actions, as the signs on it. */
@@ -548,7 +557,8 @@ export function installLook(): void {
 		}
 		return dressed;
 	});
-	noteTerminalColors();
+	dressTerminal(isPiThemeChosen);
+	onTerminalColors((colors) => current?.recolor(colors));
 	dressDialogs(knownPaint);
 	selectWords((row, isScrolled) => current?.lineAt(row, isScrolled));
 	const viewport = TuiAltScreen.prototype as unknown as { handleViewportInput(data: string): unknown };
@@ -570,7 +580,7 @@ let before: { paint: Paint; colors: TerminalColors; theme: unknown } | undefined
 /** The look's colors, once the terminal has said its own. */
 function knownPaint(): Paint | undefined {
 	if (current) return current.screen.themeController.terminalColors && current.paint;
-	const colors = reportedColors();
+	const colors = terminalColors();
 	if (!colors) return undefined;
 	const theme = piTheme();
 	if (before?.colors !== colors || before.theme !== theme)

@@ -99,10 +99,10 @@ describe("pi's interactive mode", () => {
 });
 
 describe("pi's terminal", () => {
-	it("asks for the terminal's colors in one place, whichever mode it is in", () => {
+	it("starts, stops and asks for the terminal's colors in one place, whichever mode it is in", () => {
 		const terminal = Object.getPrototypeOf(TuiMainScreen.prototype);
 		expect(terminal).toBe(Object.getPrototypeOf(TuiAltScreen.prototype));
-		expect(Object.hasOwn(terminal, "queryTerminalColors")).toBe(true);
+		for (const name of ["start", "stop", "queryTerminalColors"]) expect(Object.hasOwn(terminal, name)).toBe(true);
 	});
 
 	it("selects, scrolls and opens links the way the look changes", () => {
