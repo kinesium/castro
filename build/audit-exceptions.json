@@ -3,5 +3,15 @@
 		"package": "minimatch",
 		"reason": "minimatch 11.0.13 comes with pi, which pins it, and Sigstore's TUF client shares that copy. On a Mac pi compiles only patterns from its settings files, the packages the user installed and the models they name, and the TUF client only those in Sigstore's signed metadata; a crafted pattern of several kilobytes stalls the user's own session for seconds, and nothing more.",
 		"until": "pi's lockfile moves to minimatch 11.0.25 or later"
+	},
+	"GHSA-rx28-c24h-x234": {
+		"package": "ws",
+		"reason": "ws 8.23.1 comes with pi, which pins it, for Google's SDK, whose Live API alone opens a WebSocket with it. pi never calls that API, and the WebSocket it opens for Codex is Node's own, so no peer ever sends a frame to it.",
+		"until": "pi's lockfile moves to ws 8.23.2 or later"
+	},
+	"GHSA-w7p6-25gg-jppr": {
+		"package": "ws",
+		"reason": "ws 8.23.1 comes with pi, which pins it, for Google's SDK, whose Live API alone opens a WebSocket with it. pi never calls that API, and the WebSocket it opens for Codex is Node's own, so no peer ever sends a frame to it.",
+		"until": "pi's lockfile moves to ws 8.23.2 or later"
 	}
 }
