@@ -21,6 +21,18 @@ export function knownAccounts(): readonly KnownAccount[] {
 	return entries;
 }
 
+let hasSaidWhy = false;
+
+/** Takes note that Castro has said why a session has no model, and what to do about it. */
+export function sayNoModel(): void {
+	hasSaidWhy = true;
+}
+
+/** Whether it has, so that pi need not say the same in its own words. */
+export function saidNoModel(): boolean {
+	return hasSaidWhy;
+}
+
 /** The service a provider id is at: an account's provider, as anthropic for anthropic-2, or the id itself. */
 export function serviceOf(id: string): string {
 	return entries.find((entry) => entry.id === id)?.provider ?? id;
