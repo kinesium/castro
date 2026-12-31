@@ -62,7 +62,7 @@ describe("a run that holds", () => {
 			expect(record?.state).toBe("working");
 			expect(record?.detail).toMatch(/^On hold until \d\d:\d\d, as castro-test hit its 5-hour limit$/);
 			await agent.waitForScreen("Went on by itself.", 40_000);
-			await agent.waitForScreen(/● Went on {2}after \d+s/);
+			await agent.waitForScreen(/● Went on {2}after [\d.]+s/);
 			await eventually(() => openSessions(sandbox.home)[0]?.state === "idle", "the turn's end");
 			expect(openSessions(sandbox.home)[0]?.hold).toBeUndefined();
 		} finally {
